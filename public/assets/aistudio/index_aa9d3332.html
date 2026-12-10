@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مول الشامل</title>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; margin: 0; padding: 0; }
+        body { background: #f5f5f7; color: #222; text-align: center; }
+        .hero { background: linear-gradient(135deg, #6d28d9, #e11d48); color: white; padding: 60px 20px; }
+        .hero h1 { font-size: 3rem; margin-bottom: 10px; }
+        .hero p { font-size: 1.2rem; opacity: 0.9; }
+        .stores { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 25px; max-width: 900px; margin: 50px auto; padding: 0 20px; }
+        .card { background: white; border-radius: 20px; padding: 30px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); cursor: pointer; transition: 0.3s; border: 2px solid transparent; display: flex; flex-direction: column; justify-content: space-between;}
+        .card:hover { transform: translateY(-6px); box-shadow: 0 10px 30px rgba(0,0,0,0.15); border-color: #6d28d9; }
+        .card h2 { color: #333; font-size: 1.8rem; margin-bottom: 10px; }
+        .card .emoji { font-size: 4rem; margin-bottom: 15px; }
+        .card p { color: #666; margin-bottom: 20px; font-size: 0.95rem; line-height: 1.5; height: 40px;}
+        .btn { display: inline-block; background: #6d28d9; color: white; padding: 12px 30px; border-radius: 30px; text-decoration: none; font-weight: bold; font-size: 1.1rem; }
+        .btn:hover { background: #5b21b6; }
+        .admin-link { display: block; margin-top: 40px; color: #888; text-decoration: none; margin-bottom: 30px;}
+    </style>
+</head>
+<body>
+    <header class="hero">
+        <h1>🏬 مول الشامل</h1>
+        <p>تسوق من أي مكان... عبر الويب أو واتساب</p>
+    </header>
+    <main class="stores" id="storesContainer">
+        <!-- سيتم تحميل البطاقات هنا ديناميكياً -->
+        <p style="text-align:center; width:100%;">جاري تحميل المتاجر...</p>
+    </main>
+    
+    <!-- زر الدخول للوحة التحكم -->
+    <a href="/admin.html" class="admin-link">⚙️ لوحة تحكم الإدارة</a>
+
+    <script>
+        // جلب البيانات من الملف وعرض الأقسام بشكل ديناميكي
+        fetch('/api/products')
+            .then(res => res.json())
+            .then(data => {
+                const container = document.getElementById('storesContainer');
+                let html = '';
+
+                for (let storeKey in data.stores) {
+                    const store = data.stores[storeKey];
+                    
+                    // استخراج أسماء الأقسام فقط
+                    let catNames = [];
+                    for (let catKey in store.categories) {
+                        catNames.push(store.categories[catKey].name);
+                    }
+                    // دمج الأقسام بفاصلة
+                    let categoriesText = catNames.join(' - ');
+
+                    html += `
+                    <div class="card">
+                        <div>
+                            <div class="emoji">${store.emoji || '🏪'}</div>
+                            <h2>${store.name}</h2>
+                            <p>${categoriesText}</p>
+                        </div>
+                        <a href="/store?name=${storeKey}" class="btn">تسوق من الموقع</a>
+                    </div>
+                    `;
+                }
+                
+                container.innerHTML = html;
+            })
+            .catch(err => {
+                document.getElementById('storesContainer').innerHTML = '<p>حدث خطأ في تحميل المتاجر.</p>';
+            });
+    </script>
+</body>
+</html>

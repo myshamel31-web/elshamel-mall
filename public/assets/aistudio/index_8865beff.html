@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>مول الشامل</title>
+    <style>
+        body { font-family: sans-serif; background: #f5f5f7; text-align: center; margin: 0; }
+        .hero { background: linear-gradient(135deg, #6d28d9, #e11d48); color: white; padding: 60px 20px; }
+        .stores { display: flex; justify-content: center; gap: 30px; margin-top: 50px; }
+        .card { background: white; padding: 40px; border-radius: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); cursor: pointer; width: 250px; }
+        .card:hover { transform: translateY(-5px); }
+        .emoji { font-size: 50px; }
+        .btn { display: inline-block; background: #6d28d9; color: white; padding: 10px 20px; border-radius: 20px; margin-top: 15px; text-decoration: none; }
+    </style>
+</head>
+<body>
+        <div class="stores">
+        <!-- حسام ماركت -->
+        <div class="card">
+            <div class="emoji">🛒</div>
+            <h2>حسام ماركت</h2>
+            <p>بقالة وعطارة - البان ومنتجاتها - عصائر - منظفات وادواتها - قسم العروض</p>
+            <a href="/store?name=hosam" class="btn" style="text-decoration:none;">تسوق الآن</a>
+        </div>
+        
+        <!-- روز للسيدات -->
+        <div class="card">
+            <div class="emoji">👗</div>
+            <h2>روز للسيدات</h2>
+            <p>حجاب - ملابس بيتي - لانجري</p>
+            <a href="/store?name=rose" class="btn" style="text-decoration:none;">تسوق الآن</a>
+        </div>
+    </div>
+</body>
+</html>

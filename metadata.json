@@ -1,0 +1,6 @@
+{
+  "name": "مول الشامل — المتاجر والتسوق الإلكتروني",
+  "description": "منصة مول تجاري عصري يضم متاجر متعددة مع نظام سلة تسوق وطلب عبر واتساب ولوحة تحكم شاملة لإضافة المتاجر وإدارة المنتجات والطلبات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

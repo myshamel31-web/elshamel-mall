@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة التحكم | مول الشامل</title>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; margin: 0; padding: 0; }
+        body { background: #f4f6f8; color: #333; }
+        
+        .header { background: #1f2937; color: white; padding: 20px; display: flex; justify-content: space-between; align-items: center; }
+        .header h1 { font-size: 1.5rem; }
+        .header a { color: white; text-decoration: none; background: #374151; padding: 8px 15px; border-radius: 8px; }
+        
+        .container { max-width: 1200px; margin: 20px auto; padding: 0 20px; }
+        
+        /* التبويبات */
+        .tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 2px solid #e5e7eb; padding-bottom: 10px; }
+        .tab-btn { background: none; border: none; font-size: 1.1rem; font-weight: bold; color: #6b7280; cursor: pointer; padding: 10px 20px; border-radius: 8px; transition: 0.3s; }
+        .tab-btn.active { background: #6d28d9; color: white; }
+        
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        
+        /* الأقسام والمنتجات */
+        .category-block { background: white; border-radius: 10px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); }
+        .category-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .category-header h3 { color: #6d28d9; font-size: 1.2rem; }
+        
+        .product-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        .product-table th, .product-table td { padding: 12px; border-bottom: 1px solid #e5e7eb; text-align: right; }
+        .product-table th { background: #f9fafb; color: #4b5563; font-weight: bold; }
+        
+        .badge-avail { background: #d1fae5; color: #065f46; padding: 3px 8px; border-radius: 12px; font-size: 0.8rem; }
+        .badge-no { background: #fee2e2; color: #991b1b; padding: 3px 8px; border-radius: 12px; font-size: 0.8rem; }
+        
+        .btn { padding: 6px 12px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 0.85rem; transition: 0.2s; }
+        .btn-edit { background: #3b82f6; color: white; }
+        .btn-del { background: #ef4444; color: white; }
+        .btn-add { background: #10b981; color: white; margin-bottom: 10px; }
+        .btn:hover { opacity: 0.8; }
+
+        /* النافذة المنبثقة */
+        .modal { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 1000; justify-content: center; align-items: center; }
+        .modal-content { background: white; padding: 30px; border-radius: 15px; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; }
+        .modal-content h2 { margin-bottom: 20px; color: #1f2937; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; color: #4b5563; }
+        .form-group input, .form-group select { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 1rem; }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+        .btn-cancel { background: #9ca3af; color: white; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>⚙️ لوحة التحكم | مول الشامل</h1>
+        <a href="/">العودة للموقع</a>
+    </div>
+
+    <div class="container">
+        <!-- التبويبات -->
+        <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab('hosam')">🛒 حسام ماركت</button>
+            <button class="tab-btn" onclick="switchTab('rose')">👗 روز للسيدات</button>
+        </div>
+
+        <!-- محتوى التبويبات -->
+        <div id="tab-hosam" class="tab-content active"></div>
+        <div id="tab-rose" class="tab-content"></div>
+    </div>
+
+    <!-- النافذة المنبثقة للتعديل/الإضافة -->
+    <div class="modal" id="productModal">
+        <div class="modal-content">
+            <h2 id="modalTitle">تعديل المنتج</h2>
+            <form id="productForm">
+                <input type="hidden" id="editStore">
+                <input type="hidden" id="editCat">
+                <input type="hidden" id="editId">
+                
+                <div class="form-group">
+                    <label>اسم المنتج</label>
+                    <input type="text" id="editName" required>
+                </div>
+                <div class="form-group">
+                    <label>السعر (ج.م)</label>
+                    <input type="number" id="editPrice" required min="1">
+                </div>
+                <div class="form-group">
+                    <label>الوصف</label>
+                    <input type="text" id="editDesc">
+                </div>
+                
+                <div class="form-group">
+                    <label>هل المنتج متوفر؟</label>
+                    <select id="editAvailable">
+                        <option value="true">نعم</option>
+                        <option value="false">لا</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>هل للمنتج مقاسات؟</label>
+                    <select id="editHasSizes" onchange="toggleSizesInput()">
+                        <option value="false">لا</option>
+                        <option value="true">نعم</option>
+                    </select>
+                </div>
+
+                <div id="sizesInputGroup" style="display:none;">
+                    <label>المقاسات المتاحة (مثال: S:5, M:3, L:0)</label>
+                    <input type="text" id="editSizes" placeholder="S:5, M:3, L:0">
+                </div>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-cancel" onclick="closeModal()">إلغاء</button>
+                    <button type="submit" class="btn btn-edit">حفظ التعديلات</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        let allData = {};
+        let currentTab = 'hosam';
+
+        // جلب البيانات من السيرفر
+        function loadData() {
+            fetch('/api/products')
+                .then(res => res.json())
+                .then(data => {
+                    allData = data;
+                    renderTab('hosam');
+                    renderTab('rose');
+                });
+        }
+
+        // تبديل التبويبات
+        function switchTab(storeKey) {
+            currentTab = storeKey;
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+            
+            event.target.classList.add('active');
+            document.getElementById(`tab-${storeKey}`).classList.add('active');
+        }
+
+        // رسم واجهة المتجر
+        function renderTab(storeKey) {
+            const store = allData.stores[storeKey];
+            if (!store) return;
+
+            let html = '';
+            for (let catKey in store.categories) {
+                const cat = store.categories[catKey];
+                html += `
+                <div class="category-block">
+                    <div class="category-header">
+                        <h3>${cat.name}</h3>
+                        <button class="btn btn-add" onclick="openAddModal('${storeKey}', '${catKey}')">+ إضافة منتج</button>
+                    </div>
+                    <table class="product-table">
+                        <thead>
+                            <tr>
+                                <th>الاسم</th>
+                                <th>السعر</th>
+                                <th>المقاسات</th>
+                                <th>الحالة</th>
+                                <th>إجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody>`;
+                
+                cat.products.forEach(p => {
+                    let sizesStr = '-';
+                    if (p.hasSizes && p.sizes) {
+                        sizesStr = Object.keys(p.sizes).map(s => `${s}:${p.sizes[s]}`).join(' | ');
+                    }
+                    let statusBadge = p.available ? '<span class="badge-avail">متوفر</span>' : '<span class="badge-no">غير متوفر</span>';
+                    
+                    html += `
+                    <tr>
+                        <td>${p.name}</td>
+                        <td>${p.price} ج.م</td>
+                        <td style="font-size:0.8rem; color:#666;">${sizesStr}</td>
+                        <td>${statusBadge}</td>
+                        <td>
+                            <button class="btn btn-edit" onclick="openEditModal('${storeKey}', '${catKey}', '${p.id}')">تعديل</button>
+                            <button class="btn btn-del" onclick="deleteProduct('${storeKey}', '${catKey}', '${p.id}')">حذف</button>
+                        </td>
+                    </tr>`;
+                });
+                html += `</tbody></table></div>`;
+            }
+            document.getElementById(`tab-${storeKey}`).innerHTML = html;
+        }
+
+        // فتح نافذة التعديل
+        function openEditModal(storeKey, catKey, productId) {
+            const product = allData.stores[storeKey].categories[catKey].products.find(p => p.id === productId);
+            if (!product) return;
+
+            document.getElementById('modalTitle').innerText = 'تعديل المنتج';
+            document.getElementById('editStore').value = storeKey;
+            document.getElementById('editCat').value = catKey;
+            document.getElementById('editId').value = product.id;
+            document.getElementById('editName').value = product.name;
+            document.getElementById('editPrice').value = product.price;
+            document.getElementById('editDesc').value = product.desc || '';
+            document.getElementById('editAvailable').value = product.available.toString();
+            document.getElementById('editHasSizes').value = product.hasSizes.toString();
+            
+            if (product.hasSizes && product.sizes) {
+                document.getElementById('editSizes').value = Object.keys(product.sizes).map(s => `${s}:${product.sizes[s]}`).join(', ');
+            } else {
+                document.getElementById('editSizes').value = '';
+            }
+            
+            toggleSizesInput();
+            document.getElementById('productModal').style.display = 'flex';
+        }
+
+        // فتح نافذة الإضافة
+        function openAddModal(storeKey, catKey) {
+            document.getElementById('modalTitle').innerText = 'إضافة منتج جديد';
+            document.getElementById('editStore').value = storeKey;
+            document.getElementById('editCat').value = catKey;
+            document.getElementById('editId').value = 'NEW_' + Date.now();
+            document.getElementById('editName').value = '';
+            document.getElementById('editPrice').value = '';
+            document.getElementById('editDesc').value = '';
+            document.getElementById('editAvailable').value = 'true';
+            document.getElementById('editHasSizes').value = 'false';
+            document.getElementById('editSizes').value = '';
+            
+            toggleSizesInput();
+            document.getElementById('productModal').style.display = 'flex';
+        }
+
+        function closeModal() {
+            document.getElementById('productModal').style.display = 'none';
+        }
+
+        function toggleSizesInput() {
+            const hasSizes = document.getElementById('editHasSizes').value === 'true';
+            document.getElementById('sizesInputGroup').style.display = hasSizes ? 'block' : 'none';
+        }
+
+        // حفظ التعديلات (إضافة أو تعديل)
+        document.getElementById('productForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const storeKey = document.getElementById('editStore').value;
+            const catKey = document.getElementById('editCat').value;
+            const productId = document.getElementById('editId').value;
+            
+            const productData = {
+                id: productId,
+                name: document.getElementById('editName').value,
+                price: parseFloat(document.getElementById('editPrice').value),
+                desc: document.getElementById('editDesc').value,
+                available: document.getElementById('editAvailable').value === 'true',
+                hasSizes: document.getElementById('editHasSizes').value === 'true'
+            };
+
+            if (productData.hasSizes) {
+                const sizesStr = document.getElementById('editSizes').value; // مثال: S:5, M:3
+                const sizesObj = {};
+                if (sizesStr) {
+                    sizesStr.split(',').forEach(part => {
+                        const [size, count] = part.split(':');
+                        if (size && count) sizesObj[size.trim()] = parseInt(count.trim());
+                    });
+                }
+                productData.sizes = sizesObj;
+            }
+
+            const list = allData.stores[storeKey].categories[catKey].products;
+            const existingIndex = list.findIndex(p => p.id === productId);
+
+            if (existingIndex !== -1) {
+                list[existingIndex] = productData; // تعديل
+            } else {
+                list.push(productData); // إضافة
+            }
+
+            saveDataToServer();
+        });
+
+        // حذف منتج
+        function deleteProduct(storeKey, catKey, productId) {
+            if (!confirm('هل أنت متأكد من حذف هذا المنتج؟')) return;
+            
+            const list = allData.stores[storeKey].categories[catKey].products;
+            allData.stores[storeKey].categories[catKey].products = list.filter(p => p.id !== productId);
+            saveDataToServer();
+        }
+
+        // حفظ التغييرات في السيرفر
+        function saveDataToServer() {
+            fetch('/api/products', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(allData)
+            })
+            .then(res => res.json())
+            .then(res => {
+                if (res.success) {
+                    closeModal();
+                    loadData(); // إعادة تحميل البيانات لتحديث الجدول
+                    alert('✅ تم الحفظ بنجاح!');
+                }
+            })
+            .catch(err => alert('حدث خطأ أثناء الحفظ'));
+        }
+
+        // تشغيل عند فتح الصفحة
+        loadData();
+    </script>
+</body>
+</html>

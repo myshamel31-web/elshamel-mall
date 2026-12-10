@@ -1,0 +1,75 @@
+{
+  "orders": [
+    {
+      "id": 1002,
+      "storeId": "hosam",
+      "storeName": "حسام ماركت",
+      "customerName": "atta mahmoud atta",
+      "customerPhone": "1234567890",
+      "customerAddress": "مكة المكرمة",
+      "notes": "http://localhost:3000/store?name=hosam",
+      "items": [
+        {
+          "id": "H001",
+          "name": "أرز مصري فاخر 1 كجم",
+          "price": 35,
+          "quantity": 1,
+          "size": null
+        },
+        {
+          "id": "H002",
+          "name": "زيت ذرة نقي 1 لتر",
+          "price": 95,
+          "quantity": 1,
+          "size": null
+        },
+        {
+          "id": "H102",
+          "name": "جبن أبيض طبيعي 500 جم",
+          "price": 85,
+          "quantity": 1,
+          "size": null
+        }
+      ],
+      "total": 215,
+      "status": "new",
+      "createdAt": "2026-12-09T11:00:27.970Z"
+    },
+    {
+      "id": 1001,
+      "storeId": "rose",
+      "storeName": "روز للسيدات",
+      "customerName": "atta mahmoud atta",
+      "customerPhone": "1234567890",
+      "customerAddress": "المنطقة الجنوبية شارع 23 يوليو\nمنزل رقم 4",
+      "notes": "",
+      "items": [
+        {
+          "id": "R101",
+          "name": "بيجامة قطن مصري 100%",
+          "price": 380,
+          "quantity": 1,
+          "size": "L"
+        },
+        {
+          "id": "R102",
+          "name": "طقم صيفي كاجوال قطعتين",
+          "price": 320,
+          "quantity": 1,
+          "size": "S"
+        },
+        {
+          "id": "R102",
+          "name": "طقم صيفي كاجوال قطعتين",
+          "price": 320,
+          "quantity": 1,
+          "size": "L"
+        }
+      ],
+      "total": 1020,
+      "status": "new",
+      "createdAt": "2026-12-09T05:51:28.927Z"
+    }
+  ],
+  "nextId": 1003
+}

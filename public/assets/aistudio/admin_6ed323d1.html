@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>مول الشامل | تسوق عبر واتساب</title>
+  <link rel="stylesheet" href="style.css">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+</head>
+<body>
+
+  <!-- ===== الهيدر ===== -->
+  <header class="navbar">
+    <div class="logo">🏬 مول الشامل</div>
+    <nav class="nav-links">
+      <a href="#stores">المتاجر</a>
+      <a href="#features">لماذا نحن؟</a>
+      <a href="#contact">تواصل</a>
+    </nav>
+  </header>
+
+  <!-- ===== قسم البطل (Hero) ===== -->
+  <section class="hero">
+    <div class="hero-content">
+      <h1 class="hero-title">مـول الـشـامـل</h1>
+      <p class="hero-subtitle">
+        تسوّق من أي مكان... عبر واتساب مباشرة
+      </p>
+      <p class="hero-desc">
+        متجران متكاملان — كل ما تحتاجه في مكان واحد، مع توصيل سريع وأسعار منافسة
+      </p>
+      <a href="#stores" class="hero-btn">ابدأ التسوق ↓</a>
+    </div>
+    <div class="hero-shapes">
+      <span class="shape shape-1"></span>
+      <span class="shape shape-2"></span>
+      <span class="shape shape-3"></span>
+    </div>
+  </section>
+
+  <!-- ===== قسم المتاجر ===== -->
+  <section id="stores" class="stores-section">
+    <h2 class="section-title">اختر متجرك</h2>
+    <p class="section-subtitle">اضغط على المتجر الذي تريد التسوق منه</p>
+
+    <div class="stores-grid">
+      <!-- متجر حسام ماركت -->
+      <div class="store-card hosam-card" onclick="openStore('hosam')">
+        <div class="card-glow"></div>
+        <div class="store-icon">🛒</div>
+        <h3>حسام ماركت</h3>
+        <p class="store-tagline">كل احتياجات المنزل الطازجة</p>
+        <ul class="store-features">
+          <li>✓ مواد غذائية وخضروات</li>
+          <li>✓ لحوم ودواجن طازجة</li>
+          <li>✓ ألبان ومنظفات</li>
+        </ul>
+        <div class="store-btn">
+          <span>🛍️ تسوق الآن</span>
+          <span class="arrow">←</span>
+        </div>
+      </div>
+
+      <!-- متجر روز للسيدات -->
+      <div class="store-card rose-card" onclick="openStore('rose')">
+        <div class="card-glow"></div>
+        <div class="store-icon">👗</div>
+        <h3>روز للسيدات</h3>
+        <p class="store-tagline">أناقتك وراحتك تبدأ من هنا</p>
+        <ul class="store-features">
+          <li>✓ حجاب وإكسسوارات</li>
+          <li>✓ ملابس بيتي وداخلية</li>
+          <li>✓ لانجري فاخر</li>
+        </ul>
+        <div class="store-btn">
+          <span>🛍️ تسوق الآن</span>
+          <span class="arrow">←</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== قسم المميزات ===== -->
+  <section id="features" class="features-section">
+    <h2 class="section-title">لماذا مول الشامل؟</h2>
+    <div class="features-grid">
+      <div class="feature-item">
+        <div class="feature-icon">💬</div>
+        <h4>تسوق عبر واتساب</h4>
+        <p>لا تطبيقات، لا تسجيل — فقط راسلنا وابدأ التسوق</p>
+      </div>
+      <div class="feature-item">
+        <div class="feature-icon">🚚</div>
+        <h4>توصيل سريع</h4>
+        <p>نوصل طلبك إلى باب منزلك في أسرع وقت</p>
+      </div>
+      <div class="feature-item">
+        <div class="feature-icon">💰</div>
+        <h4>أسعار منافسة</h4>
+        <p>أفضل الأسعار مع عروض دورية للعملاء</p>
+      </div>
+      <div class="feature-item">
+        <div class="feature-icon">✅</div>
+        <h4>جودة مضمونة</h4>
+        <p>منتجات مختارة بعناية لضمان رضاك</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== الفوتر ===== -->
+  <footer id="contact" class="footer">
+    <div class="footer-content">
+      <div class="footer-col">
+        <h3>🏬 مول الشامل</h3>
+        <p>تسوق أونلاين عبر واتساب — جودة، سرعة، وأمان</p>
+      </div>
+      <div class="footer-col">
+        <h4>المتاجر</h4>
+        <p>🛒 حسام ماركت</p>
+        <p>👗 روز للسيدات</p>
+      </div>
+      <div class="footer-col">
+        <h4>تواصل معنا</h4>
+        <p>📞 واتساب: متاح على مدار الساعة</p>
+        <p>✉️ info@mallshamel.com</p>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>© 2025 مول الشامل — جميع الحقوق محفوظة</p>
+    </div>
+  </footer>
+
+  <!-- ===== سكريبت ===== -->
+  <script>
+    // ⚠️ ضع هنا أرقام واتساب الحقيقية (بصيغة دولية بدون + أو مسافات)
+    const STORE_PHONES = {
+      hosam: "201014008998",   // ← رقم حسام ماركت
+      rose:  "201222944137"    // ← رقم روز للسيدات
+    };
+
+    const STORE_MESSAGES = {
+      hosam: "مرحبا، أريد التسوق من حسام ماركت 🛒",
+      rose:  "مرحبا، أريد التسوق من روز للسيدات 👗"
+    };
+
+    function openStore(storeKey) {
+      const phone = STORE_PHONES[storeKey];
+      const msg = encodeURIComponent(STORE_MESSAGES[storeKey]);
+      const url = `https://wa.me/${phone}?text=${msg}`;
+      window.open(url, '_blank');
+    }
+
+    // تأثير ظهور سلس عند التمرير
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+        }
+      });
+    }, { threshold: 0.1 });
+
+    document.querySelectorAll('.store-card, .feature-item').forEach(el => {
+      el.classList.add('fade-in');
+      observer.observe(el);
+    });
+  </script>
+</body>
+</html>
