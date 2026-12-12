@@ -57,7 +57,7 @@ export function CheckoutModal({
     return `https://wa.me/${store.phone}?text=${encodeURIComponent(lines.join('\n'))}`;
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
 
@@ -68,36 +68,62 @@ export function CheckoutModal({
 
     setSubmitting(true);
     try {
-      const res = await fetch('/api/orders', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          storeId: store.id,
-          customerName,
-          customerPhone,
-          customerAddress,
-          notes,
-          items,
-        }),
-      });
-      const json = (await res.json()) as {
-        success?: boolean;
-        order?: Order;
-        error?: string;
+      const storageKey = 'elshamel_orders_data';
+      let currentData: {orders: Order[]; nextId: number} = {
+        orders: [],
+        nextId: 1001,
       };
-      if (!res.ok || !json.order) {
-        setError(json.error || 'تعذّر تسجيل الطلب، حاول مرة أخرى.');
-        return;
+
+      try {
+        const saved = localStorage.getItem(storageKey);
+        if (saved) {
+          const parsed = JSON.parse(saved) as {orders?: Order[]; nextId?: number};
+          if (Array.isArray(parsed.orders)) {
+            currentData.orders = parsed.orders;
+          }
+          if (typeof parsed.nextId === 'number') {
+            currentData.nextId = parsed.nextId;
+          }
+        }
+      } catch {
+        // تجاهل أخطاء قراءة التخزين المحلي والبدء بقيم افتراضية
       }
-      setConfirmedOrder(json.order);
-      onOrderSuccess(json.order);
+
+      const total = items.reduce(
+        (sum, item) => sum + item.price * item.quantity,
+        0,
+      );
+
+      const newOrder: Order = {
+        id: currentData.nextId,
+        storeId: store.id,
+        storeName: store.name,
+        customerName: customerName.trim(),
+        customerPhone: customerPhone.trim(),
+        customerAddress: customerAddress.trim(),
+        notes: notes.trim(),
+        items,
+        total,
+        status: 'new',
+        createdAt: new Date().toISOString(),
+      };
+
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          orders: [newOrder, ...currentData.orders],
+          nextId: currentData.nextId + 1,
+        }),
+      );
+
+      setConfirmedOrder(newOrder);
+      onOrderSuccess(newOrder);
     } catch {
-      setError('حدث خطأ في الاتصال بالخادم.');
+      setError('تعذّر تسجيل الطلب، حاول مرة أخرى.');
     } finally {
       setSubmitting(false);
     }
   }
-
   function handleCloseAndReset() {
     setConfirmedOrder(null);
     setCustomerName('');
