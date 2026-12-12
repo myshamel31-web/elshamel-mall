@@ -42,7 +42,14 @@ const loadMall = useCallback(async () => {
     try {
       setError('');
 
-      // 1. محاولة قراءة ملف بيانات ثابت إن وُجد في مجلد public
+      // 1. التحقق من وجود تعديلات محفوظة محلياً في المتصفح
+      const savedLocal = localStorage.getItem('elshamel_mall_data');
+      if (savedLocal) {
+        setMall(JSON.parse(savedLocal) as MallData);
+        return;
+      }
+
+      // 2. محاولة قراءة ملف ثابت إن وُجد في public/mall.json
       const res = await fetch('/mall.json');
       if (res.ok) {
         const data = (await res.json()) as MallData;
@@ -50,34 +57,274 @@ const loadMall = useCallback(async () => {
         return;
       }
 
-      // 2. بيانات احتياطية مطابقة تماماً لواجهة MallData لتشغيل المتجر فوراً
-      const fallbackData: MallData = {
-        mallName: 'الشامل مول',
-        mallTagline: 'تسوق سهل وسريع عبر الموبايل',
+      // 3. البيانات الكاملة لمتجري حسام ماركت وروز للسيدات
+      const defaultMallData: MallData = {
+        mallName: 'مول الشامل',
+        mallTagline: 'وجهة تسوّق عصرية تجمع متاجرك المفضلة في تجربة واحدة سريعة ومباشرة',
         stores: {
           hosam: {
             id: 'hosam',
-            name: 'متجر حسام',
-            emoji: '🛍️',
-            phone: '01000000000',
-            tagline: 'منتجات مختارة وجودة عالية',
-            description: 'تشكيلة متنوعة متاحة للطلب السريع عبر الموبايل',
+            name: 'حسام ماركت',
+            emoji: '🛒',
+            phone: '201014008998',
+            tagline: 'كل احتياجات المنزل الطازجة بأسعار تنافسية',
+            description: 'بقالة وعطارة يومية، ألبان طازجة، عصائر طبيعية، منظفات منزلية، وباقات عروض اقتصادية.',
             theme: 'emerald',
             imageKey: 'hosam',
             active: true,
             categories: {
-              general: {
-                name: 'منتجات مميزة',
-                description: 'الأكثر طلباً في المتجر',
+              food: {
+                name: 'بقالة وعطارة',
+                description: 'أساسيات المطبخ والحبوب والزيوت والتوابل الطازجة',
                 products: [
                   {
-                    id: 'prod-1',
-                    name: 'منتج تجريبي أول',
-                    price: 150,
-                    desc: 'وصف مختصر للمنتج',
+                    id: 'H001',
+                    name: 'أرز مصري فاخر 1 كجم',
+                    price: 35,
+                    desc: 'حبة قصيرة منتقاة بعناية سريعة الطهي',
                     available: true,
                     hasSizes: false,
-                    badge: 'جديد',
+                    badge: 'الأكثر طلباً',
+                  },
+                  {
+                    id: 'H002',
+                    name: 'زيت ذرة نقي 1 لتر',
+                    price: 95,
+                    desc: 'زيت نباتي خفيف مثالي للطبخ اليومي',
+                    available: true,
+                    hasSizes: false,
+                  },
+                  {
+                    id: 'H003',
+                    name: 'مكرونة قلم إيطالية 400 جم',
+                    price: 18,
+                    desc: 'قمح صلب عالي الجودة',
+                    available: true,
+                    hasSizes: false,
+                  },
+                  {
+                    id: 'H004',
+                    name: 'بهارات وتوابل مشكلة 200 جم',
+                    price: 45,
+                    desc: 'خلطة عطارة طازجة مطحونة يومياً',
+                    available: true,
+                    hasSizes: false,
+                  },
+                ],
+              },
+              dairy: {
+                name: 'ألبان ومنتجاتها',
+                description: 'أجبان وحليب وزبادي طازج يومياً',
+                products: [
+                  {
+                    id: 'H101',
+                    name: 'حليب كامل الدسم 1 لتر',
+                    price: 42,
+                    desc: 'حليب طبيعي معبأ بعناية',
+                    available: true,
+                    hasSizes: false,
+                  },
+                  {
+                    id: 'H102',
+                    name: 'جبن أبيض طبيعي 500 جم',
+                    price: 85,
+                    desc: 'قوام كريمي وطعم غني قليل الملح',
+                    available: true,
+                    hasSizes: false,
+                    badge: 'طازج اليوم',
+                  },
+                  {
+                    id: 'H103',
+                    name: 'زبدة بلدي صافية 500 جم',
+                    price: 165,
+                    desc: 'نكهة أصلية للطبخ والحلويات',
+                    available: true,
+                    hasSizes: false,
+                  },
+                ],
+              },
+              juices: {
+                name: 'عصائر ومشروبات',
+                description: 'عصائر طبيعية ومشروبات منعشة',
+                products: [
+                  {
+                    id: 'H201',
+                    name: 'عصير مانجو طبيعي 1 لتر',
+                    price: 48,
+                    desc: 'بدون ألوان صناعية بنكهة المانجو الطبيعية',
+                    available: true,
+                    hasSizes: false,
+                  },
+                  {
+                    id: 'H202',
+                    name: 'عصير برتقال طازج 1 لتر',
+                    price: 40,
+                    desc: 'غني بفيتامين سي ومنعش',
+                    available: true,
+                    hasSizes: false,
+                  },
+                ],
+              },
+              cleaning: {
+                name: 'منظفات وأدواتها',
+                description: 'كل مستلزمات النظافة والعناية بالمنزل',
+                products: [
+                  {
+                    id: 'H301',
+                    name: 'مسحوق غسيل أوتوماتيك 3 كجم',
+                    price: 190,
+                    desc: 'قوة تنظيف عالية وعطر يدوم طويلاً',
+                    available: true,
+                    hasSizes: false,
+                  },
+                  {
+                    id: 'H302',
+                    name: 'سائل جلي بالليمون 1 لتر',
+                    price: 52,
+                    desc: 'تركيبة مركزة لإزالة الدهون بلطف',
+                    available: true,
+                    hasSizes: false,
+                  },
+                ],
+              },
+              offers: {
+                name: 'قسم العروض',
+                description: 'باقات توفير أسبوعية ومختارات مميزة',
+                products: [
+                  {
+                    id: 'H401',
+                    name: 'باقة التوفير العائلية',
+                    price: 340,
+                    desc: 'أرز + زيت + سكر + مكرونة + صلصة بسعر خاص',
+                    available: true,
+                    hasSizes: false,
+                    badge: 'وفر 15%',
+                  },
+                ],
+              },
+            },
+          },
+          rose: {
+            id: 'rose',
+            name: 'روز للسيدات',
+            emoji: '👗',
+            phone: '201222944137',
+            tagline: 'أناقتك وراحتك تبدأ من هنا',
+            description: 'تشكيلة منتقاة من الحجاب والإكسسوارات، الملابس البيتية القطنية، واللانجري الفاخر بمقاسات متنوعة.',
+            theme: 'rose',
+            imageKey: 'rose',
+            active: true,
+            categories: {
+              hijab: {
+                name: 'حجاب وإكسسوارات',
+                description: 'طرح شيفون وقطن وإكسسوارات أنيقة',
+                products: [
+                  {
+                    id: 'R001',
+                    name: 'طرحة شيفون ليزر ناعمة',
+                    price: 120,
+                    desc: 'خامة انسيابية خفيفة مناسبة للإطلالات اليومية والمناسبات',
+                    available: true,
+                    hasSizes: false,
+                    badge: 'جديد الموسم',
+                  },
+                  {
+                    id: 'R002',
+                    name: 'طرحة قطن مودال مريحة',
+                    price: 95,
+                    desc: 'ثبات مثالي وتهوية مريحة طوال اليوم',
+                    available: true,
+                    hasSizes: false,
+                  },
+                  {
+                    id: 'R003',
+                    name: 'طقم دبابيس مغناطيسية (3 قطع)',
+                    price: 65,
+                    desc: 'تصميم أنيق يحافظ على القماش بدون خدش',
+                    available: true,
+                    hasSizes: false,
+                  },
+                ],
+              },
+              homewear: {
+                name: 'ملابس بيتي',
+                description: 'خامات قطنية ناعمة وتصميمات عصرية مريحة',
+                products: [
+                  {
+                    id: 'R101',
+                    name: 'بيجامة قطن مصري 100%',
+                    price: 380,
+                    desc: 'تصميم مريح بخامة قطنية ناعمة مثالية لكل الفصول',
+                    available: true,
+                    hasSizes: true,
+                    sizes: {
+                      S: 4,
+                      M: 6,
+                      L: 5,
+                      XL: 2,
+                    },
+                    badge: 'الأكثر طلباً',
+                  },
+                  {
+                    id: 'R102',
+                    name: 'طقم صيفي كاجوال قطعتين',
+                    price: 320,
+                    desc: 'قصّة عصرية وخامة باردة مريحة للحركة',
+                    available: true,
+                    hasSizes: true,
+                    sizes: {
+                      S: 3,
+                      M: 5,
+                      L: 4,
+                      XL: 0,
+                    },
+                  },
+                  {
+                    id: 'R103',
+                    name: 'روب قطني ناعم بحزام',
+                    price: 420,
+                    desc: 'لمسة ناعمة بتفاصيل متقنة',
+                    available: true,
+                    hasSizes: true,
+                    sizes: {
+                      M: 4,
+                      L: 3,
+                      XL: 2,
+                    },
+                  },
+                ],
+              },
+              lingerie: {
+                name: 'لانجري فاخر',
+                description: 'تشكيلة راقية من الساتان والدانتيل الناعم',
+                products: [
+                  {
+                    id: 'R201',
+                    name: 'قميص نوم حرير ساتان',
+                    price: 290,
+                    desc: 'خامة ساتان ناعمة بتفاصيل دانتيل دقيقة',
+                    available: true,
+                    hasSizes: true,
+                    sizes: {
+                      S: 3,
+                      M: 5,
+                      L: 4,
+                      XL: 2,
+                    },
+                  },
+                  {
+                    id: 'R202',
+                    name: 'طقم دانتيل كلاسيك قطعتين',
+                    price: 350,
+                    desc: 'تصميم أنيق يجمع بين الراحة والفخامة',
+                    available: true,
+                    hasSizes: true,
+                    sizes: {
+                      S: 2,
+                      M: 4,
+                      L: 3,
+                    },
+                    badge: 'إصدار محدود',
                   },
                 ],
               },
@@ -86,7 +333,7 @@ const loadMall = useCallback(async () => {
         },
       };
 
-      setMall(fallbackData);
+      setMall(defaultMallData);
     } catch {
       setError('حدث خطأ أثناء تحميل بيانات المتاجر، يرجى تحديث الصفحة.');
     } finally {
