@@ -38,20 +38,37 @@ export default function App() {
   const [carts, setCarts] = useState<Record<string, OrderItem[]>>({});
   const [cartOpen, setCartOpen] = useState(false);
 
-  const loadMall = useCallback(async () => {
+ const loadMall = useCallback(async () => {
     try {
       setError('');
-      const res = await fetch('/api/mall');
-      if (!res.ok) throw new Error('تعذر تحميل بيانات المول');
-      const data = (await res.json()) as MallData;
-      setMall(data);
+
+      // محاولة قراءة ملف ثابت من مجلد public/mall.json إن وُجد
+      const res = await fetch('/mall.json');
+      if (res.ok) {
+        const data = (await res.json()) as MallData;
+        setMall(data);
+        return;
+      }
+
+      // بيانات احتياطية لتشغيل الواجهة فوراً على Vercel لحين ربط مصدر البيانات
+      const fallbackData = {
+        stores: [
+          {
+            id: 'store-1',
+            name: 'متجر الشامل',
+            description: 'متجر متكامل للتسوق السريع عبر الموبايل',
+            products: [],
+          },
+        ],
+      } as unknown as MallData;
+
+      setMall(fallbackData);
     } catch {
       setError('حدث خطأ أثناء تحميل بيانات المتاجر، يرجى تحديث الصفحة.');
     } finally {
       setLoading(false);
     }
   }, []);
-
   useEffect(() => {
     void loadMall();
   }, [loadMall]);
