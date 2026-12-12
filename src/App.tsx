@@ -38,11 +38,11 @@ export default function App() {
   const [carts, setCarts] = useState<Record<string, OrderItem[]>>({});
   const [cartOpen, setCartOpen] = useState(false);
 
- const loadMall = useCallback(async () => {
+const loadMall = useCallback(async () => {
     try {
       setError('');
 
-      // محاولة قراءة ملف ثابت من مجلد public/mall.json إن وُجد
+      // 1. محاولة قراءة ملف بيانات ثابت إن وُجد في مجلد public
       const res = await fetch('/mall.json');
       if (res.ok) {
         const data = (await res.json()) as MallData;
@@ -50,17 +50,41 @@ export default function App() {
         return;
       }
 
-      // بيانات احتياطية لتشغيل الواجهة فوراً على Vercel لحين ربط مصدر البيانات
-      const fallbackData = {
-        stores: [
-          {
-            id: 'store-1',
-            name: 'متجر الشامل',
-            description: 'متجر متكامل للتسوق السريع عبر الموبايل',
-            products: [],
+      // 2. بيانات احتياطية مطابقة تماماً لواجهة MallData لتشغيل المتجر فوراً
+      const fallbackData: MallData = {
+        mallName: 'الشامل مول',
+        mallTagline: 'تسوق سهل وسريع عبر الموبايل',
+        stores: {
+          hosam: {
+            id: 'hosam',
+            name: 'متجر حسام',
+            emoji: '🛍️',
+            phone: '01000000000',
+            tagline: 'منتجات مختارة وجودة عالية',
+            description: 'تشكيلة متنوعة متاحة للطلب السريع عبر الموبايل',
+            theme: 'emerald',
+            imageKey: 'hosam',
+            active: true,
+            categories: {
+              general: {
+                name: 'منتجات مميزة',
+                description: 'الأكثر طلباً في المتجر',
+                products: [
+                  {
+                    id: 'prod-1',
+                    name: 'منتج تجريبي أول',
+                    price: 150,
+                    desc: 'وصف مختصر للمنتج',
+                    available: true,
+                    hasSizes: false,
+                    badge: 'جديد',
+                  },
+                ],
+              },
+            },
           },
-        ],
-      } as unknown as MallData;
+        },
+      };
 
       setMall(fallbackData);
     } catch {
