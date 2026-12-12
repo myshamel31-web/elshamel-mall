@@ -17,12 +17,14 @@ import type {MallData, Store} from '../types/mall.ts';
 
 interface MallHomeProps {
   mall: MallData;
+  isAdmin?: boolean;
   onOpenStore: (storeId: string) => void;
   onOpenAdminAddStore: () => void;
 }
 
 export function MallHome({
   mall,
+  isAdmin = false,
   onOpenStore,
   onOpenAdminAddStore,
 }: MallHomeProps) {
@@ -88,14 +90,16 @@ export function MallHome({
                     <span>استكشف المتاجر</span>
                     <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                   </a>
-                  <button
-                    type="button"
-                    onClick={onOpenAdminAddStore}
-                    className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
-                  >
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    <span>إضافة متجر للمول</span>
-                  </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={onOpenAdminAddStore}
+                      className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+                    >
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      <span>إضافة متجر للمول</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -174,8 +178,9 @@ export function MallHome({
               متاجر المول
             </h2>
             <p className="mt-2 text-sm text-slate-600 sm:text-base">
-              اختر المتجر الذي ترغب بالتسوّق منه، أو أضف متجراً جديداً عبر لوحة
-              التحكم
+              {isAdmin
+                ? 'اختر المتجر الذي ترغب بالتسوّق منه، أو أضف متجراً جديداً عبر لوحة التحكم'
+                : 'اختر المتجر الذي ترغب بالتسوّق منه وتصفّح أقسامه ومنتجاته'}
             </p>
           </div>
 
@@ -222,23 +227,25 @@ export function MallHome({
               />
             ))}
 
-            {/* Add Store Card CTA */}
-            <button
-              type="button"
-              onClick={onOpenAdminAddStore}
-              className="group flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center transition-colors hover:border-slate-900 hover:bg-slate-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
-            >
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors group-hover:bg-slate-900 group-hover:text-white">
-                <Plus className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <h3 className="mt-4 font-display text-lg font-bold text-slate-900">
-                أضف متجراً جديداً
-              </h3>
-              <p className="mt-2 max-w-xs text-sm text-slate-600">
-                وسّع مول الشامل بإضافة متجر جديد بأقسامه ومنتجاته ورقم واتساب
-                الخاص به
-              </p>
-            </button>
+            {/* Add Store Card CTA (Admin Only) */}
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={onOpenAdminAddStore}
+                className="group flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center transition-colors hover:border-slate-900 hover:bg-slate-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+              >
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 transition-colors group-hover:bg-slate-900 group-hover:text-white">
+                  <Plus className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <h3 className="mt-4 font-display text-lg font-bold text-slate-900">
+                  أضف متجراً جديداً
+                </h3>
+                <p className="mt-2 max-w-xs text-sm text-slate-600">
+                  وسّع مول الشامل بإضافة متجر جديد بأقسامه ومنتجاته ورقم واتساب
+                  الخاص به
+                </p>
+              </button>
+            )}
           </div>
         )}
       </section>
@@ -352,18 +359,20 @@ export function MallHome({
 
             <div>
               <h4 className="font-display text-sm font-bold text-slate-900">
-                الدعم والإدارة
+                الدعم {isAdmin ? 'والإدارة' : 'والتواصل'}
               </h4>
               <p className="mt-3 text-sm text-slate-600">
                 خدمة العملاء متاحة يومياً عبر واتساب الخاص بكل متجر.
               </p>
-              <button
-                type="button"
-                onClick={onOpenAdminAddStore}
-                className="mt-3 text-sm font-semibold text-slate-900 hover:underline underline-offset-4 cursor-pointer"
-              >
-                فتح لوحة تحكم المول
-              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={onOpenAdminAddStore}
+                  className="mt-3 text-sm font-semibold text-slate-900 hover:underline underline-offset-4 cursor-pointer"
+                >
+                  فتح لوحة تحكم المول
+                </button>
+              )}
             </div>
           </div>
 
