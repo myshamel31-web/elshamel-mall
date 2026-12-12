@@ -6,6 +6,7 @@ export type AppView = 'mall' | 'store' | 'admin';
 interface NavbarProps {
   mallName: string;
   currentView: AppView;
+  isAdmin?: boolean;
   cartCount?: number;
   storeTheme?: StoreThemeTokens;
   onNavigateMall: (sectionId?: string) => void;
@@ -16,6 +17,7 @@ interface NavbarProps {
 export function Navbar({
   mallName,
   currentView,
+  isAdmin = false,
   cartCount = 0,
   storeTheme,
   onNavigateMall,
@@ -72,20 +74,22 @@ export function Navbar({
           >
             تواصل معنا
           </a>
-          <a
-            href="/admin"
-            onClick={(e) => {
-              e.preventDefault();
-              onNavigateAdmin();
-            }}
-            className={`transition-colors whitespace-nowrap shrink-0 py-1 ${
-              currentView === 'admin'
-                ? 'text-slate-900 font-bold underline underline-offset-8 decoration-slate-900'
-                : 'hover:text-slate-900 hover:underline underline-offset-8 decoration-slate-300'
-            }`}
-          >
-            لوحة التحكم
-          </a>
+          {isAdmin && (
+            <a
+              href="/admin"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigateAdmin();
+              }}
+              className={`transition-colors whitespace-nowrap shrink-0 py-1 ${
+                currentView === 'admin'
+                  ? 'text-slate-900 font-bold underline underline-offset-8 decoration-slate-900'
+                  : 'hover:text-slate-900 hover:underline underline-offset-8 decoration-slate-300'
+              }`}
+            >
+              لوحة التحكم
+            </a>
+          )}
         </nav>
 
         {/* Zone 3: Single primary action button */}
@@ -104,7 +108,7 @@ export function Navbar({
               <span>السلة</span>
               <span className="tabular-nums">({cartCount})</span>
             </button>
-          ) : currentView === 'admin' ? (
+          ) : !isAdmin ? null : currentView === 'admin' ? (
             <button
               type="button"
               onClick={() => onNavigateMall()}
