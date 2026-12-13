@@ -46,6 +46,9 @@ const loadMall = useCallback(async () => {
       const savedLocal = localStorage.getItem('elshamel_mall_data');
       if (savedLocal) {
         setMall(JSON.parse(savedLocal) as MallData);
+        const isAdmin =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('admin') === '1';
         return;
       }
 
