@@ -23,6 +23,10 @@ function parseRouteFromUrl(): {
 }
 
 export default function App() {
+  const isAdmin =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('admin') === '1';
+
   const initialRoute = parseRouteFromUrl();
   const [view, setView] = useState<AppView>(initialRoute.view);
   const [activeStoreId, setActiveStoreId] = useState<string>(
@@ -38,7 +42,7 @@ export default function App() {
   const [carts, setCarts] = useState<Record<string, OrderItem[]>>({});
   const [cartOpen, setCartOpen] = useState(false);
 
-const loadMall = useCallback(async () => {
+  const loadMall = useCallback(async () => {
     try {
       setError('');
 
@@ -46,7 +50,7 @@ const loadMall = useCallback(async () => {
       const savedLocal = localStorage.getItem('elshamel_mall_data');
       if (savedLocal) {
         setMall(JSON.parse(savedLocal) as MallData);
-              return;
+        return;
       }
 
       // 2. محاولة قراءة ملف ثابت إن وُجد في public/mall.json
@@ -56,7 +60,6 @@ const loadMall = useCallback(async () => {
         setMall(data);
         return;
       }
-
       // 3. البيانات الكاملة لمتجري حسام ماركت وروز للسيدات
       const defaultMallData: MallData = {
         mallName: 'مول الشامل',
