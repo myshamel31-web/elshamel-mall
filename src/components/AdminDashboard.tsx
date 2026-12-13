@@ -39,6 +39,9 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
   cancelled: 'ملغي',
 };
 
+const MALL_STORAGE_KEY = 'elshamel_mall_data';
+const ORDERS_STORAGE_KEY = 'elshamel_orders_data';
+
 export function AdminDashboard({
   mall,
   initialOpenAddStore = false,
@@ -111,6 +114,45 @@ export function AdminDashboard({
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [orderStoreFilter, setOrderStoreFilter] = useState<string>('all');
 
+  function commitMallLocal(nextMall: MallData) {
+    try {
+      localStorage.setItem(MALL_STORAGE_KEY, JSON.stringify(nextMall));
+    } catch {
+      // تجاهل أخطاء التخزين المحلي إن وُجدت
+    }
+    onMallUpdated(nextMall);
+  }
+
+  function loadOrdersLocal(): Order[] {
+    try {
+      const raw = localStorage.getItem(ORDERS_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as {orders?: Order[]};
+      return Array.isArray(parsed.orders) ? parsed.orders : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveOrdersLocal(nextOrders: Order[]) {
+    try {
+      const raw = localStorage.getItem(ORDERS_STORAGE_KEY);
+      let nextId = 1001;
+      if (raw) {
+        const parsed = JSON.parse(raw) as {nextId?: number};
+        if (typeof parsed.nextId === 'number') {
+          nextId = parsed.nextId;
+        }
+      }
+      localStorage.setItem(
+        ORDERS_STORAGE_KEY,
+        JSON.stringify({orders: nextOrders, nextId}),
+      );
+    } catch {
+      // تجاهل أخطاء التخزين المحلي إن وُجدت
+    }
+  }
+
   useEffect(() => {
     if (!mall.stores[selectedStoreId] && storeList.length > 0) {
       setSelectedStoreId(storeList[0].id);
@@ -133,9 +175,7 @@ export function AdminDashboard({
   async function fetchOrders() {
     setOrdersLoading(true);
     try {
-      const res = await fetch('/api/orders');
-      const data = (await res.json()) as {orders?: Order[]};
-      setOrders(Array.isArray(data.orders) ? data.orders : []);
+      setOrders(loadOrdersLocal());
     } catch {
       showNotice('error', 'تعذر تحميل سجل الطلبات.');
     } finally {
@@ -182,64 +222,94 @@ export function AdminDashboard({
 
     try {
       if (storeModalMode === 'add') {
-        const res = await fetch('/api/stores', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify(storeForm),
-        });
-        const json = (await res.json()) as {
-          success?: boolean;
-          store?: Store;
-          data?: MallData;
-          error?: string;
+        const baseSlug = storeForm.name
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '');
+        const uniqueId =
+          baseSlug && !mall.stores[baseSlug]
+            ? baseSlug
+            : `store-${Date.now().toString(36)}`;
+
+        const catId = `cat-${Date.now().toString(36)}`;
+        const initialCatName = storeForm.initialCategoryName.trim();
+
+        const newStore: Store = {
+          id: uniqueId,
+          name: storeForm.name.trim(),
+          emoji: storeForm.emoji || '🏪',
+          phone: storeForm.phone.trim(),
+          tagline: storeForm.tagline.trim(),
+          description: storeForm.description.trim(),
+          theme: storeForm.theme,
+          imageKey: storeForm.imageKey,
+          active: storeForm.active,
+          categories: initialCatName
+            ? {
+                [catId]: {
+                  id: catId,
+                  name: initialCatName,
+                  description: '',
+                  products: [],
+                },
+              }
+            : {},
         };
-        if (!res.ok || !json.data || !json.store) {
-          showNotice('error', json.error || 'فشل إضافة المتجر.');
-          return;
-        }
-        onMallUpdated(json.data);
-        setSelectedStoreId(json.store.id);
+
+        const nextMall: MallData = {
+          ...mall,
+          stores: {
+            ...mall.stores,
+            [uniqueId]: newStore,
+          },
+        };
+
+        commitMallLocal(nextMall);
+        setSelectedStoreId(uniqueId);
         setStoreModalMode('closed');
-        showNotice('success', `تمت إضافة متجر "${json.store.name}" بنجاح.`);
+        showNotice('success', `تمت إضافة متجر "${newStore.name}" بنجاح.`);
       } else if (storeModalMode === 'edit' && currentStore) {
-        const res = await fetch(`/api/stores/${currentStore.id}`, {
-          method: 'PUT',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify(storeForm),
-        });
-        const json = (await res.json()) as {
-          success?: boolean;
-          data?: MallData;
-          error?: string;
+        const updatedStore: Store = {
+          ...currentStore,
+          name: storeForm.name.trim(),
+          emoji: storeForm.emoji || currentStore.emoji,
+          phone: storeForm.phone.trim(),
+          tagline: storeForm.tagline.trim(),
+          description: storeForm.description.trim(),
+          theme: storeForm.theme,
+          imageKey: storeForm.imageKey,
+          active: storeForm.active,
         };
-        if (!res.ok || !json.data) {
-          showNotice('error', json.error || 'فشل تحديث بيانات المتجر.');
-          return;
-        }
-        onMallUpdated(json.data);
+
+        const nextMall: MallData = {
+          ...mall,
+          stores: {
+            ...mall.stores,
+            [currentStore.id]: updatedStore,
+          },
+        };
+
+        commitMallLocal(nextMall);
         setStoreModalMode('closed');
         showNotice('success', 'تم تحديث بيانات المتجر.');
       }
     } catch {
-      showNotice('error', 'حدث خطأ أثناء الاتصال بالخادم.');
+      showNotice('error', 'تعذر حفظ بيانات المتجر.');
     }
   }
 
   async function handleDeleteStore(storeId: string) {
     try {
-      const res = await fetch(`/api/stores/${storeId}`, {method: 'DELETE'});
-      const json = (await res.json()) as {
-        success?: boolean;
-        data?: MallData;
-        error?: string;
+      const nextStores = {...mall.stores};
+      delete nextStores[storeId];
+      const nextMall: MallData = {
+        ...mall,
+        stores: nextStores,
       };
-      if (!res.ok || !json.data) {
-        showNotice('error', json.error || 'تعذر حذف المتجر.');
-        return;
-      }
-      onMallUpdated(json.data);
+      commitMallLocal(nextMall);
       setConfirmDeleteStoreId(null);
-      const remaining = Object.keys(json.data.stores);
+      const remaining = Object.keys(nextStores);
       setSelectedStoreId(remaining[0] || '');
       showNotice('success', 'تم حذف المتجر.');
     } catch {
@@ -249,19 +319,21 @@ export function AdminDashboard({
 
   async function handleToggleStoreActive(store: Store) {
     try {
-      const res = await fetch(`/api/stores/${store.id}`, {
-        method: 'PUT',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({active: !store.active}),
-      });
-      const json = (await res.json()) as {data?: MallData};
-      if (res.ok && json.data) {
-        onMallUpdated(json.data);
-        showNotice(
-          'success',
-          !store.active ? 'تم تفعيل ظهور المتجر.' : 'تم إخفاء المتجر مؤقتاً.',
-        );
-      }
+      const nextMall: MallData = {
+        ...mall,
+        stores: {
+          ...mall.stores,
+          [store.id]: {
+            ...store,
+            active: !store.active,
+          },
+        },
+      };
+      commitMallLocal(nextMall);
+      showNotice(
+        'success',
+        !store.active ? 'تم تفعيل ظهور المتجر.' : 'تم إخفاء المتجر مؤقتاً.',
+      );
     } catch {
       showNotice('error', 'تعذر تحديث حالة المتجر.');
     }
@@ -272,22 +344,31 @@ export function AdminDashboard({
     if (!currentStore || !newCatName.trim()) return;
     setAddingCategory(true);
     try {
-      const res = await fetch(`/api/stores/${currentStore.id}/categories`, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({name: newCatName, description: newCatDesc}),
-      });
-      const json = (await res.json()) as {data?: MallData; error?: string};
-      if (!res.ok || !json.data) {
-        showNotice('error', json.error || 'تعذر إضافة القسم.');
-        return;
-      }
-      onMallUpdated(json.data);
+      const catId = `cat-${Date.now().toString(36)}`;
+      const nextMall: MallData = {
+        ...mall,
+        stores: {
+          ...mall.stores,
+          [currentStore.id]: {
+            ...currentStore,
+            categories: {
+              ...currentStore.categories,
+              [catId]: {
+                id: catId,
+                name: newCatName.trim(),
+                description: newCatDesc.trim(),
+                products: [],
+              },
+            },
+          },
+        },
+      };
+      commitMallLocal(nextMall);
       setNewCatName('');
       setNewCatDesc('');
       showNotice('success', 'تمت إضافة القسم بنجاح.');
     } catch {
-      showNotice('error', 'حدث خطأ أثناء إضافة القسم.');
+      showNotice('error', 'تعذر إضافة القسم.');
     } finally {
       setAddingCategory(false);
     }
@@ -296,16 +377,21 @@ export function AdminDashboard({
   async function handleDeleteCategory(catId: string) {
     if (!currentStore) return;
     try {
-      const res = await fetch(
-        `/api/stores/${currentStore.id}/categories/${catId}`,
-        {method: 'DELETE'},
-      );
-      const json = (await res.json()) as {data?: MallData};
-      if (res.ok && json.data) {
-        onMallUpdated(json.data);
-        setConfirmDeleteCatId(null);
-        showNotice('success', 'تم حذف القسم.');
-      }
+      const nextCategories = {...currentStore.categories};
+      delete nextCategories[catId];
+      const nextMall: MallData = {
+        ...mall,
+        stores: {
+          ...mall.stores,
+          [currentStore.id]: {
+            ...currentStore,
+            categories: nextCategories,
+          },
+        },
+      };
+      commitMallLocal(nextMall);
+      setConfirmDeleteCatId(null);
+      showNotice('success', 'تم حذف القسم.');
     } catch {
       showNotice('error', 'تعذر حذف القسم.');
     }
@@ -370,40 +456,69 @@ export function AdminDashboard({
       return;
     }
 
-    const payload = {
-      name: productForm.name.trim(),
-      price: priceNum,
-      desc: productForm.desc.trim(),
-      badge: productForm.badge.trim(),
-      available: productForm.available,
-      hasSizes: productForm.hasSizes,
-      sizes: productForm.hasSizes
-        ? parseSizes(productForm.sizesText)
-        : undefined,
-    };
+    const cat = currentStore.categories[productModal.catId];
+    if (!cat) {
+      showNotice('error', 'القسم غير موجود.');
+      return;
+    }
+
+    const sizesObj = productForm.hasSizes
+      ? parseSizes(productForm.sizesText)
+      : undefined;
 
     try {
-      const url =
-        productModal.mode === 'add'
-          ? `/api/stores/${currentStore.id}/categories/${productModal.catId}/products`
-          : `/api/stores/${currentStore.id}/categories/${productModal.catId}/products/${productModal.productId}`;
-      const method = productModal.mode === 'add' ? 'POST' : 'PUT';
-
-      const res = await fetch(url, {
-        method,
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(payload),
-      });
-      const json = (await res.json()) as {data?: MallData; error?: string};
-      if (!res.ok || !json.data) {
-        showNotice('error', json.error || 'تعذر حفظ المنتج.');
-        return;
+      let nextProducts: Product[];
+      if (productModal.mode === 'add') {
+        const newProduct: Product = {
+          id: `P-${Date.now().toString(36).toUpperCase()}`,
+          name: productForm.name.trim(),
+          price: priceNum,
+          desc: productForm.desc.trim(),
+          badge: productForm.badge.trim(),
+          available: productForm.available,
+          hasSizes: productForm.hasSizes,
+          sizes: sizesObj,
+        };
+        nextProducts = [...cat.products, newProduct];
+      } else {
+        nextProducts = cat.products.map((p) =>
+          p.id === productModal.productId
+            ? {
+                ...p,
+                name: productForm.name.trim(),
+                price: priceNum,
+                desc: productForm.desc.trim(),
+                badge: productForm.badge.trim(),
+                available: productForm.available,
+                hasSizes: productForm.hasSizes,
+                sizes: sizesObj,
+              }
+            : p,
+        );
       }
-      onMallUpdated(json.data);
+
+      const nextMall: MallData = {
+        ...mall,
+        stores: {
+          ...mall.stores,
+          [currentStore.id]: {
+            ...currentStore,
+            categories: {
+              ...currentStore.categories,
+              [productModal.catId]: {
+                ...cat,
+                products: nextProducts,
+              },
+            },
+          },
+        },
+      };
+
+      commitMallLocal(nextMall);
       setProductModal({open: false, mode: 'add', catId: ''});
       showNotice('success', 'تم حفظ المنتج بنجاح.');
     } catch {
-      showNotice('error', 'حدث خطأ أثناء حفظ المنتج.');
+      showNotice('error', 'تعذر حفظ المنتج.');
     }
   }
 
@@ -412,19 +527,30 @@ export function AdminDashboard({
     product: Product,
   ) {
     if (!currentStore) return;
+    const cat = currentStore.categories[catId];
+    if (!cat) return;
+
     try {
-      const res = await fetch(
-        `/api/stores/${currentStore.id}/categories/${catId}/products/${product.id}`,
-        {
-          method: 'PUT',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({available: !product.available}),
-        },
+      const nextProducts = cat.products.map((p) =>
+        p.id === product.id ? {...p, available: !product.available} : p,
       );
-      const json = (await res.json()) as {data?: MallData};
-      if (res.ok && json.data) {
-        onMallUpdated(json.data);
-      }
+      const nextMall: MallData = {
+        ...mall,
+        stores: {
+          ...mall.stores,
+          [currentStore.id]: {
+            ...currentStore,
+            categories: {
+              ...currentStore.categories,
+              [catId]: {
+                ...cat,
+                products: nextProducts,
+              },
+            },
+          },
+        },
+      };
+      commitMallLocal(nextMall);
     } catch {
       showNotice('error', 'تعذر تحديث حالة المنتج.');
     }
@@ -432,17 +558,30 @@ export function AdminDashboard({
 
   async function handleDeleteProduct(catId: string, productId: string) {
     if (!currentStore) return;
+    const cat = currentStore.categories[catId];
+    if (!cat) return;
+
     try {
-      const res = await fetch(
-        `/api/stores/${currentStore.id}/categories/${catId}/products/${productId}`,
-        {method: 'DELETE'},
-      );
-      const json = (await res.json()) as {data?: MallData};
-      if (res.ok && json.data) {
-        onMallUpdated(json.data);
-        setConfirmDeleteProductKey(null);
-        showNotice('success', 'تم حذف المنتج.');
-      }
+      const nextProducts = cat.products.filter((p) => p.id !== productId);
+      const nextMall: MallData = {
+        ...mall,
+        stores: {
+          ...mall.stores,
+          [currentStore.id]: {
+            ...currentStore,
+            categories: {
+              ...currentStore.categories,
+              [catId]: {
+                ...cat,
+                products: nextProducts,
+              },
+            },
+          },
+        },
+      };
+      commitMallLocal(nextMall);
+      setConfirmDeleteProductKey(null);
+      showNotice('success', 'تم حذف المنتج.');
     } catch {
       showNotice('error', 'تعذر حذف المنتج.');
     }
@@ -450,17 +589,14 @@ export function AdminDashboard({
 
   async function handleOrderStatusChange(orderId: number, status: OrderStatus) {
     try {
-      const res = await fetch(`/api/orders/${orderId}`, {
-        method: 'PATCH',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({status}),
-      });
-      if (res.ok) {
-        setOrders((prev) =>
-          prev.map((o) => (o.id === orderId ? {...o, status} : o)),
+      setOrders((prev) => {
+        const updated = prev.map((o) =>
+          o.id === orderId ? {...o, status} : o,
         );
-        showNotice('success', `تم تحديث حالة الطلب #${orderId}`);
-      }
+        saveOrdersLocal(updated);
+        return updated;
+      });
+      showNotice('success', `تم تحديث حالة الطلب #${orderId}`);
     } catch {
       showNotice('error', 'تعذر تحديث حالة الطلب.');
     }
@@ -1503,7 +1639,7 @@ export function AdminDashboard({
                     htmlFor="prodSizes"
                     className="block text-sm font-semibold text-slate-800"
                   >
-                    المقاسات والكميات (الصيغة: S:5, M:3, L:0)
+                    المقاسات والكميات (الصيغة: S:5, M:3, L:2)
                   </label>
                   <input
                     id="prodSizes"
