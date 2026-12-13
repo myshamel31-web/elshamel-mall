@@ -46,10 +46,7 @@ const loadMall = useCallback(async () => {
       const savedLocal = localStorage.getItem('elshamel_mall_data');
       if (savedLocal) {
         setMall(JSON.parse(savedLocal) as MallData);
-        const isAdmin =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('admin') === '1';
-        return;
+              return;
       }
 
       // 2. محاولة قراءة ملف ثابت إن وُجد في public/mall.json
