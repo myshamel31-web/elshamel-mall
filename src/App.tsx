@@ -492,12 +492,13 @@ const loadMall = useCallback(async () => {
   const activeCartCount = activeCart.reduce((s, i) => s + i.quantity, 0);
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] text-slate-900">
+<div className="min-h-screen bg-[#F8F9FA] text-slate-900">
       <Navbar
         mallName={mall.mallName}
         currentView={view}
         cartCount={activeCartCount}
         storeTheme={activeStore ? getStoreTheme(activeStore.theme) : undefined}
+        isAdmin={isAdmin}
         onNavigateMall={navigateToMall}
         onNavigateAdmin={() => navigateToAdmin(false)}
         onOpenCart={() => setCartOpen(true)}
@@ -506,11 +507,11 @@ const loadMall = useCallback(async () => {
       {view === 'mall' && (
         <MallHome
           mall={mall}
+          isAdmin={isAdmin}
           onOpenStore={navigateToStore}
           onOpenAdminAddStore={() => navigateToAdmin(true)}
         />
       )}
-
       {view === 'store' && activeStore && (
         <StoreFront
           store={activeStore}
