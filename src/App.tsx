@@ -73,8 +73,8 @@ const loadMall = useCallback(async () => {
     }
   }, []);
       setMall(defaultMallData);
-    } catch {
-      setError('حدث خطأ أثناء تحميل بيانات المتاجر، يرجى تحديث الصفحة.');
+} catch (_err) {
+  setError('حدث خطأ أثناء تحميل بيانات المتاجر، يرجى تحديث الصفحة.');
     } finally {
       setLoading(false);
     }
