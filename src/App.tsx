@@ -1,10 +1,5 @@
-<<<<<<< HEAD
-import { supabase } from './lib/supabase';
-import {useCallback, useEffect, useState} from 'react';
-=======
 import {supabase} from './lib/supabase';
 import {useCallback, useEffect, useRef, useState} from 'react';
->>>>>>> ffff4b5 (Merge mall_state on save and resync on focus)
 import {AdminDashboard} from './components/AdminDashboard.tsx';
 import {MallHome} from './components/MallHome.tsx';
 import {Navbar, type AppView} from './components/Navbar.tsx';
@@ -333,56 +328,7 @@ export default function App() {
   // Per-store shopping carts
   const [carts, setCarts] = useState<Record<string, OrderItem[]>>({});
   const [cartOpen, setCartOpen] = useState(false);
-useEffect(() => {
-    let isMounted = true;
 
-<<<<<<< HEAD
-    const loadMallFromSupabase = async () => {
-      try {
-        const { data, error: fetchError } = await supabase
-          .from('mall_state')
-          .select('data')
-          .eq('id', 'elshamel')
-          .maybeSingle();
-
-        if (!fetchError && data?.data && isMounted) {
-          setMall(data.data as MallData);
-          localStorage.setItem('elshamel_mall_data', JSON.stringify(data.data));
-          setLoading(false);
-        }
-      } catch (err) {
-        console.error('Supabase initial load error:', err);
-      }
-    };
-
-    loadMallFromSupabase();
-
-    const channel = supabase
-      .channel('mall-state-sync')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'mall_state',
-          filter: 'id=eq.elshamel',
-        },
-        (payload) => {
-          const updated = (payload.new as { data?: MallData })?.data;
-          if (updated && isMounted) {
-            setMall(updated);
-            localStorage.setItem('elshamel_mall_data', JSON.stringify(updated));
-          }
-        },
-      )
-      .subscribe();
-
-    return () => {
-      isMounted = false;
-      supabase.removeChannel(channel);
-    };
-  }, []);
-=======
   const isMountedRef = useRef(true);
   const latestVersionRef = useRef<string | undefined>(undefined);
 
@@ -438,7 +384,6 @@ useEffect(() => {
     }
   }, []);
 
->>>>>>> ffff4b5 (Merge mall_state on save and resync on focus)
   const loadMall = useCallback(async () => {
     try {
       setError('');
