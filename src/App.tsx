@@ -302,7 +302,54 @@ export default function App() {
   // Per-store shopping carts
   const [carts, setCarts] = useState<Record<string, OrderItem[]>>({});
   const [cartOpen, setCartOpen] = useState(false);
+useEffect(() => {
+    let isMounted = true;
 
+    const loadMallFromSupabase = async () => {
+      try {
+        const { data, error: fetchError } = await supabase
+          .from('mall_state')
+          .select('data')
+          .eq('id', 'elshamel')
+          .maybeSingle();
+
+        if (!fetchError && data?.data && isMounted) {
+          setMall(data.data as MallData);
+          localStorage.setItem('elshamel_mall_data', JSON.stringify(data.data));
+          setLoading(false);
+        }
+      } catch (err) {
+        console.error('Supabase initial load error:', err);
+      }
+    };
+
+    loadMallFromSupabase();
+
+    const channel = supabase
+      .channel('mall-state-sync')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'mall_state',
+          filter: 'id=eq.elshamel',
+        },
+        (payload) => {
+          const updated = (payload.new as { data?: MallData })?.data;
+          if (updated && isMounted) {
+            setMall(updated);
+            localStorage.setItem('elshamel_mall_data', JSON.stringify(updated));
+          }
+        },
+      )
+      .subscribe();
+
+    return () => {
+      isMounted = false;
+      supabase.removeChannel(channel);
+    };
+  }, []);
   const loadMall = useCallback(async () => {
     try {
       setError('');
