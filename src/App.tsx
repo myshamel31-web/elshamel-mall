@@ -1,3 +1,4 @@
+import { supabase } from './lib/supabase';
 import {useCallback, useEffect, useState} from 'react';
 import {AdminDashboard} from './components/AdminDashboard.tsx';
 import {MallHome} from './components/MallHome.tsx';
