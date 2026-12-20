@@ -10,6 +10,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import {supabase} from '../lib/supabase.ts';
 import {STORE_THEMES, getStoreTheme} from '../lib/themes.ts';
 import type {
   MallData,
@@ -30,6 +31,12 @@ interface AdminDashboardProps {
 
 type AdminSection = 'catalog' | 'orders';
 
+type VersionedMallData = MallData & {
+  dataVersion?: string;
+};
+
+type MovementType = 'in' | 'out' | 'adjust' | 'sale';
+
 const EMOJI_OPTIONS = ['🏪', '🛒', '👗', '👟', '📱', '☕', '🎁', '💎', '📚', '🛋️'];
 
 const STATUS_LABELS: Record<OrderStatus, string> = {
@@ -41,6 +48,17 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
 
 const MALL_STORAGE_KEY = 'elshamel_mall_data';
 const ORDERS_STORAGE_KEY = 'elshamel_orders_data';
+const MALL_STATE_ID = 'elshamel';
+
+function computeProductStock(product: Product): number {
+  if (product.hasSizes && product.sizes) {
+    return Object.values(product.sizes).reduce(
+      (sum, qty) => sum + (Number.isFinite(qty) ? Math.max(0, qty) : 0),
+      0,
+    );
+  }
+  return product.available ? 1 : 0;
+}
 
 export function AdminDashboard({
   mall,
@@ -57,6 +75,7 @@ export function AdminDashboard({
     type: 'success' | 'error';
     text: string;
   } | null>(null);
+  const [syncing, setSyncing] = useState(false);
 
   // Store modal (add / edit)
   const [storeModalMode, setStoreModalMode] = useState<
@@ -114,13 +133,100 @@ export function AdminDashboard({
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [orderStoreFilter, setOrderStoreFilter] = useState<string>('all');
 
-  function commitMallLocal(nextMall: MallData) {
+  function writeLocalCache(nextMall: MallData) {
     try {
       localStorage.setItem(MALL_STORAGE_KEY, JSON.stringify(nextMall));
     } catch {
       // تجاهل أخطاء التخزين المحلي إن وُجدت
     }
-    onMallUpdated(nextMall);
+  }
+
+  async function syncMallToSupabase(nextMall: MallData): Promise<boolean> {
+    const version = String(Date.now());
+    const versionedMall: VersionedMallData = {
+      ...nextMall,
+      dataVersion: version,
+    };
+
+    writeLocalCache(versionedMall);
+    onMallUpdated(versionedMall);
+
+    setSyncing(true);
+    try {
+      const {error} = await supabase.from('mall_state').upsert({
+        id: MALL_STATE_ID,
+        data_version: version,
+        payload: versionedMall,
+        updated_at: new Date().toISOString(),
+      });
+      if (error) {
+        console.error('Supabase mall_state sync error:', error.message);
+        return false;
+      }
+      return true;
+    } catch (err) {
+      console.error('Supabase mall_state network error:', err);
+      return false;
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  async function upsertProductRow(
+    storeId: string,
+    categoryKey: string,
+    product: Product,
+  ) {
+    const rowId = `${storeId}_${product.id}`;
+    const stock = computeProductStock(product);
+    const {error} = await supabase.from('products').upsert(
+      {
+        id: rowId,
+        store_id: storeId,
+        category_key: categoryKey,
+        barcode: product.id,
+        name: product.name,
+        price: Number(product.price) || 0,
+        stock,
+        available: Boolean(product.available),
+        notes: product.desc || null,
+        updated_at: new Date().toISOString(),
+      },
+      {onConflict: 'id'},
+    );
+    if (error) {
+      console.error('Supabase products upsert error:', error.message);
+    }
+  }
+
+  async function deleteProductRow(storeId: string, productId: string) {
+    const rowId = `${storeId}_${productId}`;
+    const {error} = await supabase.from('products').delete().eq('id', rowId);
+    if (error) {
+      console.error('Supabase products delete error:', error.message);
+    }
+  }
+
+  async function recordStockMovement(params: {
+    storeId: string;
+    productId: string;
+    movementType: MovementType;
+    quantityDelta: number;
+    balanceAfter: number;
+    note: string;
+  }) {
+    const rowId = `${params.storeId}_${params.productId}`;
+    const {error} = await supabase.from('stock_movements').insert({
+      product_id: rowId,
+      store_id: params.storeId,
+      movement_type: params.movementType,
+      quantity_delta: params.quantityDelta,
+      balance_after: params.balanceAfter,
+      note: params.note,
+    });
+    if (error) {
+      console.error('Supabase stock_movements insert error:', error.message);
+    }
   }
 
   function loadOrdersLocal(): Order[] {
@@ -169,7 +275,7 @@ export function AdminDashboard({
     setNotice({type, text});
     window.setTimeout(() => {
       setNotice((curr) => (curr?.text === text ? null : curr));
-    }, 3500);
+    }, 4000);
   }
 
   async function fetchOrders() {
@@ -265,10 +371,15 @@ export function AdminDashboard({
           },
         };
 
-        commitMallLocal(nextMall);
+        const synced = await syncMallToSupabase(nextMall);
         setSelectedStoreId(uniqueId);
         setStoreModalMode('closed');
-        showNotice('success', `تمت إضافة متجر "${newStore.name}" بنجاح.`);
+        showNotice(
+          synced ? 'success' : 'error',
+          synced
+            ? `تمت إضافة متجر "${newStore.name}" ومزامنته مع السحابة.`
+            : `تم حفظ المتجر محلياً، لكن تعذر مزامنته مع Supabase.`,
+        );
       } else if (storeModalMode === 'edit' && currentStore) {
         const updatedStore: Store = {
           ...currentStore,
@@ -290,9 +401,14 @@ export function AdminDashboard({
           },
         };
 
-        commitMallLocal(nextMall);
+        const synced = await syncMallToSupabase(nextMall);
         setStoreModalMode('closed');
-        showNotice('success', 'تم تحديث بيانات المتجر.');
+        showNotice(
+          synced ? 'success' : 'error',
+          synced
+            ? 'تم تحديث بيانات المتجر ومزامنتها.'
+            : 'تم التحديث محلياً، لكن تعذر مزامنته مع Supabase.',
+        );
       }
     } catch {
       showNotice('error', 'تعذر حفظ بيانات المتجر.');
@@ -307,11 +423,14 @@ export function AdminDashboard({
         ...mall,
         stores: nextStores,
       };
-      commitMallLocal(nextMall);
+      const synced = await syncMallToSupabase(nextMall);
       setConfirmDeleteStoreId(null);
       const remaining = Object.keys(nextStores);
       setSelectedStoreId(remaining[0] || '');
-      showNotice('success', 'تم حذف المتجر.');
+      showNotice(
+        synced ? 'success' : 'error',
+        synced ? 'تم حذف المتجر ومزامنته.' : 'تم الحذف محلياً فقط.',
+      );
     } catch {
       showNotice('error', 'حدث خطأ أثناء الحذف.');
     }
@@ -329,9 +448,9 @@ export function AdminDashboard({
           },
         },
       };
-      commitMallLocal(nextMall);
+      const synced = await syncMallToSupabase(nextMall);
       showNotice(
-        'success',
+        synced ? 'success' : 'error',
         !store.active ? 'تم تفعيل ظهور المتجر.' : 'تم إخفاء المتجر مؤقتاً.',
       );
     } catch {
@@ -363,10 +482,15 @@ export function AdminDashboard({
           },
         },
       };
-      commitMallLocal(nextMall);
+      const synced = await syncMallToSupabase(nextMall);
       setNewCatName('');
       setNewCatDesc('');
-      showNotice('success', 'تمت إضافة القسم بنجاح.');
+      showNotice(
+        synced ? 'success' : 'error',
+        synced
+          ? 'تمت إضافة القسم ومزامنته مع جميع الأجهزة.'
+          : 'تمت إضافة القسم محلياً، لكن تعذر مزامنته مع Supabase.',
+      );
     } catch {
       showNotice('error', 'تعذر إضافة القسم.');
     } finally {
@@ -389,9 +513,12 @@ export function AdminDashboard({
           },
         },
       };
-      commitMallLocal(nextMall);
+      const synced = await syncMallToSupabase(nextMall);
       setConfirmDeleteCatId(null);
-      showNotice('success', 'تم حذف القسم.');
+      showNotice(
+        synced ? 'success' : 'error',
+        synced ? 'تم حذف القسم ومزامنته.' : 'تم حذف القسم محلياً فقط.',
+      );
     } catch {
       showNotice('error', 'تعذر حذف القسم.');
     }
@@ -468,8 +595,11 @@ export function AdminDashboard({
 
     try {
       let nextProducts: Product[];
+      let savedProduct: Product;
+      let previousStock = 0;
+
       if (productModal.mode === 'add') {
-        const newProduct: Product = {
+        savedProduct = {
           id: `P-${Date.now().toString(36).toUpperCase()}`,
           name: productForm.name.trim(),
           price: priceNum,
@@ -479,21 +609,25 @@ export function AdminDashboard({
           hasSizes: productForm.hasSizes,
           sizes: sizesObj,
         };
-        nextProducts = [...cat.products, newProduct];
+        nextProducts = [...cat.products, savedProduct];
       } else {
+        const existing = cat.products.find(
+          (p) => p.id === productModal.productId,
+        );
+        previousStock = existing ? computeProductStock(existing) : 0;
+        savedProduct = {
+          ...(existing as Product),
+          id: productModal.productId || `P-${Date.now().toString(36)}`,
+          name: productForm.name.trim(),
+          price: priceNum,
+          desc: productForm.desc.trim(),
+          badge: productForm.badge.trim(),
+          available: productForm.available,
+          hasSizes: productForm.hasSizes,
+          sizes: sizesObj,
+        };
         nextProducts = cat.products.map((p) =>
-          p.id === productModal.productId
-            ? {
-                ...p,
-                name: productForm.name.trim(),
-                price: priceNum,
-                desc: productForm.desc.trim(),
-                badge: productForm.badge.trim(),
-                available: productForm.available,
-                hasSizes: productForm.hasSizes,
-                sizes: sizesObj,
-              }
-            : p,
+          p.id === productModal.productId ? savedProduct : p,
         );
       }
 
@@ -514,9 +648,38 @@ export function AdminDashboard({
         },
       };
 
-      commitMallLocal(nextMall);
+      const synced = await syncMallToSupabase(nextMall);
+      await upsertProductRow(currentStore.id, productModal.catId, savedProduct);
+
+      const nextStock = computeProductStock(savedProduct);
+      if (productModal.mode === 'add') {
+        await recordStockMovement({
+          storeId: currentStore.id,
+          productId: savedProduct.id,
+          movementType: 'in',
+          quantityDelta: nextStock,
+          balanceAfter: nextStock,
+          note: `إضافة منتج جديد: ${savedProduct.name}`,
+        });
+      } else if (nextStock !== previousStock) {
+        const delta = nextStock - previousStock;
+        await recordStockMovement({
+          storeId: currentStore.id,
+          productId: savedProduct.id,
+          movementType: delta > 0 ? 'in' : 'adjust',
+          quantityDelta: delta,
+          balanceAfter: nextStock,
+          note: `تعديل رصيد المنتج: ${savedProduct.name}`,
+        });
+      }
+
       setProductModal({open: false, mode: 'add', catId: ''});
-      showNotice('success', 'تم حفظ المنتج بنجاح.');
+      showNotice(
+        synced ? 'success' : 'error',
+        synced
+          ? 'تم حفظ المنتج ومزامنته مع قاعدة البيانات.'
+          : 'تم حفظ المنتج محلياً، لكن تعذر مزامنته مع Supabase.',
+      );
     } catch {
       showNotice('error', 'تعذر حفظ المنتج.');
     }
@@ -531,8 +694,9 @@ export function AdminDashboard({
     if (!cat) return;
 
     try {
+      const updatedProduct: Product = {...product, available: !product.available};
       const nextProducts = cat.products.map((p) =>
-        p.id === product.id ? {...p, available: !product.available} : p,
+        p.id === product.id ? updatedProduct : p,
       );
       const nextMall: MallData = {
         ...mall,
@@ -550,7 +714,21 @@ export function AdminDashboard({
           },
         },
       };
-      commitMallLocal(nextMall);
+      const synced = await syncMallToSupabase(nextMall);
+      await upsertProductRow(currentStore.id, catId, updatedProduct);
+      await recordStockMovement({
+        storeId: currentStore.id,
+        productId: updatedProduct.id,
+        movementType: 'adjust',
+        quantityDelta: 0,
+        balanceAfter: computeProductStock(updatedProduct),
+        note: updatedProduct.available
+          ? `تفعيل توفر: ${updatedProduct.name}`
+          : `إيقاف توفر: ${updatedProduct.name}`,
+      });
+      if (!synced) {
+        showNotice('error', 'تم التحديث محلياً، لكن تعذر مزامنته مع Supabase.');
+      }
     } catch {
       showNotice('error', 'تعذر تحديث حالة المنتج.');
     }
@@ -579,9 +757,13 @@ export function AdminDashboard({
           },
         },
       };
-      commitMallLocal(nextMall);
+      const synced = await syncMallToSupabase(nextMall);
+      await deleteProductRow(currentStore.id, productId);
       setConfirmDeleteProductKey(null);
-      showNotice('success', 'تم حذف المنتج.');
+      showNotice(
+        synced ? 'success' : 'error',
+        synced ? 'تم حذف المنتج ومزامنته.' : 'تم حذف المنتج محلياً فقط.',
+      );
     } catch {
       showNotice('error', 'تعذر حذف المنتج.');
     }
@@ -620,11 +802,17 @@ export function AdminDashboard({
               لوحة إدارة {mall.mallName}
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              إضافة متاجر جديدة، إدارة الأقسام والمنتجات، ومتابعة طلبات العملاء
+              إضافة متاجر جديدة، إدارة الأقسام والمنتجات، ومزامنة المخزون مع Supabase
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            {syncing && (
+              <span className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-800">
+                جاري المزامنة...
+              </span>
+            )}
+
             <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
               <button
                 type="button"
@@ -867,7 +1055,7 @@ export function AdminDashboard({
                     </div>
                     <button
                       type="submit"
-                      disabled={addingCategory}
+                      disabled={addingCategory || syncing}
                       className={`inline-flex items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer ${currentTheme.primaryBg} ${currentTheme.primaryHoverBg}`}
                     >
                       <FolderPlus className="h-4 w-4" aria-hidden="true" />
@@ -1468,6 +1656,7 @@ export function AdminDashboard({
                 </button>
                 <button
                   type="submit"
+                  disabled={syncing}
                   className="rounded-lg bg-slate-900 px-6 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 cursor-pointer"
                 >
                   {storeModalMode === 'add' ? 'إنشاء المتجر' : 'حفظ التعديلات'}
@@ -1666,6 +1855,7 @@ export function AdminDashboard({
                 </button>
                 <button
                   type="submit"
+                  disabled={syncing}
                   className="rounded-lg bg-slate-900 px-6 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 cursor-pointer"
                 >
                   حفظ المنتج
