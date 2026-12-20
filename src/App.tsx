@@ -1,5 +1,10 @@
+<<<<<<< HEAD
 import { supabase } from './lib/supabase';
 import {useCallback, useEffect, useState} from 'react';
+=======
+import {supabase} from './lib/supabase';
+import {useCallback, useEffect, useRef, useState} from 'react';
+>>>>>>> ffff4b5 (Merge mall_state on save and resync on focus)
 import {AdminDashboard} from './components/AdminDashboard.tsx';
 import {MallHome} from './components/MallHome.tsx';
 import {Navbar, type AppView} from './components/Navbar.tsx';
@@ -10,6 +15,9 @@ import type {MallData, OrderItem, Product} from './types/mall.ts';
 type VersionedMallData = MallData & {
   dataVersion?: string;
 };
+
+const MALL_STORAGE_KEY = 'elshamel_mall_data';
+const MALL_STATE_ID = 'elshamel';
 
 function parseRouteFromUrl(): {
   view: AppView;
@@ -283,6 +291,29 @@ const DEFAULT_MALL_DATA: VersionedMallData = {
   },
 };
 
+function writeLocalMallCache(data: VersionedMallData) {
+  try {
+    localStorage.setItem(MALL_STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // تجاهل أخطاء التخزين المحلي إن وُجدت
+  }
+}
+
+function readLocalMallCache(): VersionedMallData | null {
+  try {
+    const saved = localStorage.getItem(MALL_STORAGE_KEY);
+    if (!saved) return null;
+    return JSON.parse(saved) as VersionedMallData;
+  } catch {
+    try {
+      localStorage.removeItem(MALL_STORAGE_KEY);
+    } catch {
+      // تجاهل
+    }
+    return null;
+  }
+}
+
 export default function App() {
   const isAdmin =
     typeof window !== 'undefined' &&
@@ -305,6 +336,7 @@ export default function App() {
 useEffect(() => {
     let isMounted = true;
 
+<<<<<<< HEAD
     const loadMallFromSupabase = async () => {
       try {
         const { data, error: fetchError } = await supabase
@@ -350,53 +382,160 @@ useEffect(() => {
       supabase.removeChannel(channel);
     };
   }, []);
+=======
+  const isMountedRef = useRef(true);
+  const latestVersionRef = useRef<string | undefined>(undefined);
+
+  const applyMallSnapshot = useCallback((nextData: VersionedMallData) => {
+    if (!isMountedRef.current) return;
+    const incomingVersion = nextData.dataVersion;
+    const currentVersion = latestVersionRef.current;
+
+    // تجاهل لقطة أقدم من النسخة الحالية لتفادي رجوع البيانات للخلف
+    if (
+      currentVersion &&
+      incomingVersion &&
+      /^\d+$/.test(currentVersion) &&
+      /^\d+$/.test(incomingVersion) &&
+      Number(incomingVersion) < Number(currentVersion)
+    ) {
+      return;
+    }
+
+    if (incomingVersion) {
+      latestVersionRef.current = incomingVersion;
+    }
+    writeLocalMallCache(nextData);
+    setMall(nextData);
+  }, []);
+
+  const fetchSupabaseMallState = useCallback(async (): Promise<VersionedMallData | null> => {
+    try {
+      const {data, error: fetchError} = await supabase
+        .from('mall_state')
+        .select('data, data_version')
+        .eq('id', MALL_STATE_ID)
+        .maybeSingle();
+
+      if (fetchError) {
+        console.error('Supabase mall_state fetch error:', fetchError.message);
+        return null;
+      }
+
+      const rawData = data?.data as VersionedMallData | null | undefined;
+      if (!rawData || typeof rawData !== 'object' || !rawData.stores) {
+        return null;
+      }
+
+      const version =
+        (typeof data?.data_version === 'string' && data.data_version) ||
+        rawData.dataVersion;
+
+      return version ? {...rawData, dataVersion: version} : rawData;
+    } catch (err) {
+      console.error('Supabase mall_state network error:', err);
+      return null;
+    }
+  }, []);
+
+>>>>>>> ffff4b5 (Merge mall_state on save and resync on focus)
   const loadMall = useCallback(async () => {
     try {
       setError('');
+      const localData = readLocalMallCache();
+      if (localData?.stores && isMountedRef.current) {
+        latestVersionRef.current = localData.dataVersion;
+        setMall(localData);
+      }
 
-      let localData: VersionedMallData | null = null;
-      const savedLocal = localStorage.getItem('elshamel_mall_data');
-      if (savedLocal) {
-        try {
-          localData = JSON.parse(savedLocal) as VersionedMallData;
-        } catch (_parseErr) {
-          localStorage.removeItem('elshamel_mall_data');
-        }
+      // الأولوية لقاعدة البيانات السحابية حتى تبقى الإضافات من الموبايل/اللابتوب متطابقة
+      const remoteSupabaseData = await fetchSupabaseMallState();
+      if (remoteSupabaseData) {
+        applyMallSnapshot(remoteSupabaseData);
+        return;
       }
 
       const res = await fetch('/mall.json', {cache: 'no-store'});
       if (res.ok) {
-        const remoteData = (await res.json()) as VersionedMallData;
-        const hasVersionChanged =
-          Boolean(remoteData.dataVersion) &&
-          remoteData.dataVersion !== localData?.dataVersion;
-
-        if (!localData || hasVersionChanged) {
-          localStorage.setItem('elshamel_mall_data', JSON.stringify(remoteData));
-          setMall(remoteData);
+        const jsonData = (await res.json()) as VersionedMallData;
+        if (!localData) {
+          applyMallSnapshot(jsonData);
+          return;
+        }
+        if (
+          jsonData.dataVersion &&
+          localData.dataVersion &&
+          jsonData.dataVersion !== localData.dataVersion &&
+          !/^\d+$/.test(localData.dataVersion)
+        ) {
+          applyMallSnapshot(jsonData);
           return;
         }
       }
 
-      if (localData) {
-        setMall(localData);
-        return;
+      if (!localData) {
+        applyMallSnapshot(DEFAULT_MALL_DATA);
       }
-
-      setMall(DEFAULT_MALL_DATA);
     } catch (_err) {
-      setMall(DEFAULT_MALL_DATA);
+      if (!readLocalMallCache()) {
+        applyMallSnapshot(DEFAULT_MALL_DATA);
+      }
       setError(
         'تعذر تحميل ملف البيانات المحدّث، تم عرض النسخة الاحتياطية مؤقتاً.',
       );
     } finally {
-      setLoading(false);
+      if (isMountedRef.current) {
+        setLoading(false);
+      }
     }
-  }, []);
+  }, [applyMallSnapshot, fetchSupabaseMallState]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     void loadMall();
-  }, [loadMall]);
+
+    const channel = supabase
+      .channel('mall-state-sync')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'mall_state',
+        },
+        (payload) => {
+          const row = payload.new as
+            | {id?: string; data?: VersionedMallData; data_version?: string}
+            | undefined;
+          if (!row || row.id !== MALL_STATE_ID || !row.data?.stores) {
+            return;
+          }
+          const version = row.data_version || row.data.dataVersion;
+          applyMallSnapshot(
+            version ? {...row.data, dataVersion: version} : row.data,
+          );
+        },
+      )
+      .subscribe();
+
+    const handleSyncOnReturn = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchSupabaseMallState().then((remote) => {
+          if (remote) applyMallSnapshot(remote);
+        });
+      }
+    };
+
+    window.addEventListener('focus', handleSyncOnReturn);
+    document.addEventListener('visibilitychange', handleSyncOnReturn);
+
+    return () => {
+      isMountedRef.current = false;
+      window.removeEventListener('focus', handleSyncOnReturn);
+      document.removeEventListener('visibilitychange', handleSyncOnReturn);
+      void supabase.removeChannel(channel);
+    };
+  }, [applyMallSnapshot, fetchSupabaseMallState, loadMall]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -609,7 +748,7 @@ useEffect(() => {
         <AdminDashboard
           mall={mall}
           initialOpenAddStore={openAddStoreOnAdmin}
-          onMallUpdated={(nextMall) => setMall(nextMall)}
+          onMallUpdated={(nextMall) => applyMallSnapshot(nextMall)}
           onPreviewStore={navigateToStore}
         />
       )}

@@ -37,6 +37,11 @@ type VersionedMallData = MallData & {
 
 type MovementType = 'in' | 'out' | 'adjust' | 'sale';
 
+interface MallSyncOptions {
+  replaceCategoriesForStoreId?: string;
+  deletedStoreIds?: string[];
+}
+
 const EMOJI_OPTIONS = ['🏪', '🛒', '👗', '👟', '📱', '☕', '🎁', '💎', '📚', '🛋️'];
 
 const STATUS_LABELS: Record<OrderStatus, string> = {
@@ -50,6 +55,8 @@ const MALL_STORAGE_KEY = 'elshamel_mall_data';
 const ORDERS_STORAGE_KEY = 'elshamel_orders_data';
 const MALL_STATE_ID = 'elshamel';
 
+let mallStateWriteQueue: Promise<void> = Promise.resolve();
+
 function computeProductStock(product: Product): number {
   if (product.hasSizes && product.sizes) {
     return Object.values(product.sizes).reduce(
@@ -58,6 +65,84 @@ function computeProductStock(product: Product): number {
     );
   }
   return product.available ? 1 : 0;
+}
+
+function mergeMallData(
+  latest: MallData | null,
+  incoming: MallData,
+  options?: MallSyncOptions,
+): MallData {
+  if (!latest) {
+    return incoming;
+  }
+
+  const deletedStoreSet = new Set(options?.deletedStoreIds ?? []);
+  const mergedStores: MallData['stores'] = {...latest.stores};
+
+  for (const deletedId of deletedStoreSet) {
+    delete mergedStores[deletedId];
+  }
+
+  for (const [storeId, incomingStore] of Object.entries(incoming.stores || {})) {
+    if (deletedStoreSet.has(storeId)) {
+      continue;
+    }
+
+    const existingStore = mergedStores[storeId];
+    if (!existingStore) {
+      mergedStores[storeId] = incomingStore;
+      continue;
+    }
+
+    if (options?.replaceCategoriesForStoreId === storeId) {
+      mergedStores[storeId] = {
+        ...existingStore,
+        ...incomingStore,
+        categories: incomingStore.categories,
+      };
+      continue;
+    }
+
+    const mergedCategories: Store['categories'] = {
+      ...(existingStore.categories || {}),
+    };
+
+    for (const [catId, incomingCat] of Object.entries(
+      incomingStore.categories || {},
+    )) {
+      const existingCat = mergedCategories[catId];
+      if (!existingCat) {
+        mergedCategories[catId] = incomingCat;
+        continue;
+      }
+
+      const productsById = new Map<string, Product>();
+      for (const prod of existingCat.products || []) {
+        productsById.set(prod.id, prod);
+      }
+      for (const prod of incomingCat.products || []) {
+        productsById.set(prod.id, prod);
+      }
+
+      mergedCategories[catId] = {
+        ...existingCat,
+        ...incomingCat,
+        products: Array.from(productsById.values()),
+      };
+    }
+
+    mergedStores[storeId] = {
+      ...existingStore,
+      ...incomingStore,
+      categories: mergedCategories,
+    };
+  }
+
+  return {
+    ...latest,
+    ...incoming,
+    stores: mergedStores,
+  };
 }
 
 export function AdminDashboard({
@@ -141,32 +226,68 @@ export function AdminDashboard({
     }
   }
 
-  async function syncMallToSupabase(nextMall: MallData): Promise<boolean> {
+  async function syncMallToSupabase(
+    nextMall: MallData,
+    options?: MallSyncOptions,
+  ): Promise<boolean> {
     const version = String(Date.now());
-    const versionedMall: VersionedMallData = {
+    const optimisticMall: VersionedMallData = {
       ...nextMall,
       dataVersion: version,
     };
 
-    writeLocalCache(versionedMall);
-    onMallUpdated(versionedMall);
+    writeLocalCache(optimisticMall);
+    onMallUpdated(optimisticMall);
 
     setSyncing(true);
-    try {
-      const {error} = await supabase.from('mall_state').upsert({
-        id: MALL_STATE_ID,
-        data_version: version,
-        payload: versionedMall,
-        updated_at: new Date().toISOString(),
-      });
-      if (error) {
-        console.error('Supabase mall_state sync error:', error.message);
-        return false;
+    let syncedOk = false;
+
+    mallStateWriteQueue = mallStateWriteQueue.then(async () => {
+      try {
+        const {data: currentRow, error: readError} = await supabase
+          .from('mall_state')
+          .select('data')
+          .eq('id', MALL_STATE_ID)
+          .maybeSingle();
+
+        if (readError) {
+          console.error('Supabase mall_state read error:', readError.message);
+        }
+
+        const latestMall = (currentRow?.data as MallData | null) ?? null;
+        const mergedMall: VersionedMallData = {
+          ...mergeMallData(latestMall, nextMall, options),
+          dataVersion: version,
+        };
+
+        const {error} = await supabase.from('mall_state').upsert(
+          {
+            id: MALL_STATE_ID,
+            data_version: version,
+            data: mergedMall,
+            updated_at: new Date().toISOString(),
+          },
+          {onConflict: 'id'},
+        );
+
+        if (error) {
+          console.error('Supabase mall_state sync error:', error.message);
+          syncedOk = false;
+          return;
+        }
+
+        writeLocalCache(mergedMall);
+        onMallUpdated(mergedMall);
+        syncedOk = true;
+      } catch (err) {
+        console.error('Supabase mall_state network error:', err);
+        syncedOk = false;
       }
-      return true;
-    } catch (err) {
-      console.error('Supabase mall_state network error:', err);
-      return false;
+    });
+
+    try {
+      await mallStateWriteQueue;
+      return syncedOk;
     } finally {
       setSyncing(false);
     }
@@ -378,7 +499,7 @@ export function AdminDashboard({
           synced ? 'success' : 'error',
           synced
             ? `تمت إضافة متجر "${newStore.name}" ومزامنته مع السحابة.`
-            : `تم حفظ المتجر محلياً، لكن تعذر مزامنته مع Supabase.`,
+            : 'تم حفظ المتجر محلياً، لكن تعذر مزامنته مع Supabase.',
         );
       } else if (storeModalMode === 'edit' && currentStore) {
         const updatedStore: Store = {
@@ -423,7 +544,9 @@ export function AdminDashboard({
         ...mall,
         stores: nextStores,
       };
-      const synced = await syncMallToSupabase(nextMall);
+      const synced = await syncMallToSupabase(nextMall, {
+        deletedStoreIds: [storeId],
+      });
       setConfirmDeleteStoreId(null);
       const remaining = Object.keys(nextStores);
       setSelectedStoreId(remaining[0] || '');
@@ -513,7 +636,9 @@ export function AdminDashboard({
           },
         },
       };
-      const synced = await syncMallToSupabase(nextMall);
+      const synced = await syncMallToSupabase(nextMall, {
+        replaceCategoriesForStoreId: currentStore.id,
+      });
       setConfirmDeleteCatId(null);
       showNotice(
         synced ? 'success' : 'error',
