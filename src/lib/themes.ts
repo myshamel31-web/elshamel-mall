@@ -1,4 +1,9 @@
 import type {StoreImageKey, StoreThemeKey} from '../types/mall.ts';
+import mallHeroImg from '../assets/images/mall_hero_showcase_1796793057922.jpg';
+import hosamImg from '../assets/images/store_hosam_market_1796793057367.jpg';
+import conceptImg from '../assets/images/store_modern_concept_1796793057999.jpg';
+import roseHijabImg from '../assets/images/store_rose_hijab.jpeg';
+import roseBoutiqueImg from '../assets/images/store_rose_boutique_1796793057625.jpg';
 
 export interface StoreThemeTokens {
   key: StoreThemeKey;
@@ -81,14 +86,13 @@ export const STORE_THEMES: Record<StoreThemeKey, StoreThemeTokens> = {
   },
 };
 
-export const MALL_HERO_IMAGE =
-  '/src/assets/images/mall_hero_showcase_1796793057922.jpg';
+export const MALL_HERO_IMAGE = mallHeroImg;
 
 export const STORE_IMAGES: Record<StoreImageKey, string> = {
-  hosam: '/src/assets/images/store_hosam_market_1796793057367.jpg',
-  rose: '/src/assets/images/store_rose_hijab_new.jpeg',
-  concept: '/src/assets/images/store_modern_concept_1796793057999.jpg',
-  rose_lingerie: '/src/assets/images/store_rose_boutique_1796793057625.jpg',
+  hosam: hosamImg,
+  rose: roseHijabImg,
+  concept: conceptImg,
+  rose_lingerie: roseBoutiqueImg,
 };
 export function getStoreTheme(key?: StoreThemeKey): StoreThemeTokens {
   if (key && STORE_THEMES[key]) return STORE_THEMES[key];
