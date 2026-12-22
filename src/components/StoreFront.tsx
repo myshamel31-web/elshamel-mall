@@ -261,8 +261,12 @@ export function StoreFront({
               const currentSize = getDefaultSize(product);
               const outOfStockSizes =
                 product.hasSizes && availableSizes.length === 0;
-              const isAvailable = product.available && !outOfStockSizes;
+              const isAvailable =
+                product.available &&
+               !outOfStockSizes &&
+             (typeof product.stock !== 'number' || product.stock > 0);
               const isJustAdded = justAddedKey === product.id;
+			  if (!isAvailable) return null;
 
               return (
                 <article
