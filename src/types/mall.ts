@@ -6,7 +6,7 @@ export type StoreThemeKey =
   | 'indigo'
   | 'teal';
 
-export type StoreImageKey = 'hosam' | 'rose' | 'concept';
+export type StoreImageKey = 'hosam' | 'rose' | 'concept' | 'rose_lingerie';
 
 export interface Product {
   id: string;

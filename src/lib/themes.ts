@@ -86,10 +86,10 @@ export const MALL_HERO_IMAGE =
 
 export const STORE_IMAGES: Record<StoreImageKey, string> = {
   hosam: '/src/assets/images/store_hosam_market_1796793057367.jpg',
-  rose: '/src/assets/images/store_rose_boutique_1796793057625.jpg',
+  rose: '/src/assets/images/store_rose_hijab_new.jpeg',
   concept: '/src/assets/images/store_modern_concept_1796793057999.jpg',
+  rose_lingerie: '/src/assets/images/store_rose_boutique_1796793057625.jpg',
 };
-
 export function getStoreTheme(key?: StoreThemeKey): StoreThemeTokens {
   if (key && STORE_THEMES[key]) return STORE_THEMES[key];
   return STORE_THEMES.slate;

@@ -29,7 +29,12 @@ const VALID_THEMES: StoreThemeKey[] = [
   'teal',
 ];
 
-const VALID_IMAGE_KEYS: StoreImageKey[] = ['hosam', 'rose', 'concept'];
+const VALID_IMAGE_KEYS: StoreImageKey[] = [
+  'hosam',
+  'rose',
+  'concept',
+  'rose_lingerie',
+];
 
 const VALID_ORDER_STATUSES: OrderStatus[] = [
   'new',

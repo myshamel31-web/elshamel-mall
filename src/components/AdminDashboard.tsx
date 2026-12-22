@@ -475,7 +475,6 @@ export function AdminDashboard({
           categories: initialCatName
             ? {
                 [catId]: {
-                  id: catId,
                   name: initialCatName,
                   description: '',
                   products: [],
@@ -596,7 +595,6 @@ export function AdminDashboard({
             categories: {
               ...currentStore.categories,
               [catId]: {
-                id: catId,
                 name: newCatName.trim(),
                 description: newCatDesc.trim(),
                 products: [],
