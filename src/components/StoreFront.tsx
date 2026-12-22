@@ -44,12 +44,19 @@ export function StoreFront({
   const [activeCatKey, setActiveCatKey] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [imgFailed, setImgFailed] = useState(false);
+  const [brokenProductImages, setBrokenProductImages] = useState<
+    Record<string, boolean>
+  >({});
   const [selectedSizes, setSelectedSizes] = useState<Record<string, string>>(
     {},
   );
   const [justAddedKey, setJustAddedKey] = useState<string | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [lastOrderReceipt, setLastOrderReceipt] = useState<Order | null>(null);
+
+  const storeBannerSrc = store.imageUrl?.trim()
+    ? store.imageUrl.trim()
+    : getStoreImage(store.imageKey);
 
   const visibleProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -157,7 +164,7 @@ export function StoreFront({
               <div className="aspect-[16/9] w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
                 {!imgFailed ? (
                   <img
-                    src={getStoreImage(store.imageKey)}
+                    src={storeBannerSrc}
                     alt={`صورة متجر ${store.name}`}
                     referrerPolicy="no-referrer"
                     onError={() => setImgFailed(true)}
@@ -263,17 +270,38 @@ export function StoreFront({
                 product.hasSizes && availableSizes.length === 0;
               const isAvailable =
                 product.available &&
-               !outOfStockSizes &&
-             (typeof product.stock !== 'number' || product.stock > 0);
+                !outOfStockSizes;
               const isJustAdded = justAddedKey === product.id;
-			  if (!isAvailable) return null;
+              const productImageSrc = product.imageUrl?.trim();
+              const showProductImage =
+                Boolean(productImageSrc) && !brokenProductImages[product.id];
+
+              if (!isAvailable) return null;
 
               return (
                 <article
                   key={product.id}
-                  className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 transition-transform duration-150 hover:-translate-y-0.5 hover:shadow-sm"
+                  className="flex flex-col justify-between overflow-hidden rounded-xl border border-slate-200 bg-white p-6 transition-transform duration-150 hover:-translate-y-0.5 hover:shadow-sm"
                 >
                   <div>
+                    {showProductImage && (
+                      <div className="mb-4 aspect-[4/3] w-full overflow-hidden rounded-lg border border-slate-100 bg-slate-50">
+                        <img
+                          src={productImageSrc}
+                          alt={product.name}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          onError={() =>
+                            setBrokenProductImages((prev) => ({
+                              ...prev,
+                              [product.id]: true,
+                            }))
+                          }
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                    )}
+
                     {/* Unboxed metadata line */}
                     <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
                       <span>{catName}</span>

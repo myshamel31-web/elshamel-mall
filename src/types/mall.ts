@@ -13,16 +13,11 @@ export interface Product {
   name: string;
   price: number;
   desc?: string;
+  badge?: string;
+  imageUrl?: string; // اختياري
   available: boolean;
   hasSizes: boolean;
   sizes?: Record<string, number>;
-  badge?: string;
-}
-
-export interface Category {
-  name: string;
-  description?: string;
-  products: Product[];
 }
 
 export interface Store {
@@ -34,8 +29,13 @@ export interface Store {
   description?: string;
   theme: StoreThemeKey;
   imageKey: StoreImageKey;
+  imageUrl?: string; // اختياري - يظهر كبديل أو فوق التصميم الافتراضي
   active: boolean;
-  categories: Record<string, Category>;
+  categories: Record<string, {
+    name: string;
+    description?: string;
+    products: Product[];
+  }>;
 }
 
 export interface MallData {

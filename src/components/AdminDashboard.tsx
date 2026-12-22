@@ -4,6 +4,7 @@ import {
   Edit3,
   ExternalLink,
   FolderPlus,
+  ImagePlus,
   PackagePlus,
   Plus,
   Store as StoreIcon,
@@ -54,6 +55,8 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
 const MALL_STORAGE_KEY = 'elshamel_mall_data';
 const ORDERS_STORAGE_KEY = 'elshamel_orders_data';
 const MALL_STATE_ID = 'elshamel';
+const STORAGE_BUCKET = 'product-images';
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10MB قبل الضغط
 
 let mallStateWriteQueue: Promise<void> = Promise.resolve();
 
@@ -65,6 +68,73 @@ function computeProductStock(product: Product): number {
     );
   }
   return product.available ? 1 : 0;
+}
+
+async function compressImageToWebp(
+  file: File,
+  maxSize = 1200,
+  quality = 0.8,
+): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  const ratio = Math.min(maxSize / bitmap.width, maxSize / bitmap.height, 1);
+  const width = Math.round(bitmap.width * ratio);
+  const height = Math.round(bitmap.height * ratio);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    bitmap.close();
+    throw new Error('تعذر تهيئة Canvas لضغط الصورة');
+  }
+
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close();
+
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          reject(new Error('فشل ضغط الصورة'));
+          return;
+        }
+        resolve(blob);
+      },
+      'image/webp',
+      quality,
+    );
+  });
+}
+
+async function uploadCompressedImage(
+  file: File,
+  folder: string,
+): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('يرجى اختيار ملف صورة صالح.');
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    throw new Error('حجم الصورة كبير جداً (الحد الأقصى 10MB قبل الضغط).');
+  }
+
+  const blob = await compressImageToWebp(file, 1200, 0.8);
+  const filePath = `${folder}/${crypto.randomUUID()}.webp`;
+
+  const {error: uploadError} = await supabase.storage
+    .from(STORAGE_BUCKET)
+    .upload(filePath, blob, {
+      contentType: 'image/webp',
+      cacheControl: '31536000',
+      upsert: false,
+    });
+
+  if (uploadError) {
+    throw uploadError;
+  }
+
+  const {data} = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(filePath);
+  return data.publicUrl;
 }
 
 function mergeMallData(
@@ -166,6 +236,7 @@ export function AdminDashboard({
   const [storeModalMode, setStoreModalMode] = useState<
     'closed' | 'add' | 'edit'
   >(initialOpenAddStore ? 'add' : 'closed');
+  const [uploadingStoreImage, setUploadingStoreImage] = useState(false);
   const [storeForm, setStoreForm] = useState({
     name: '',
     emoji: '🏪',
@@ -174,6 +245,7 @@ export function AdminDashboard({
     description: '',
     theme: 'slate' as StoreThemeKey,
     imageKey: 'concept' as StoreImageKey,
+    imageUrl: '',
     initialCategoryName: 'المنتجات الرئيسية',
     active: true,
   });
@@ -197,6 +269,7 @@ export function AdminDashboard({
   >(null);
 
   // Product modal
+  const [uploadingProductImage, setUploadingProductImage] = useState(false);
   const [productModal, setProductModal] = useState<{
     open: boolean;
     mode: 'add' | 'edit';
@@ -208,6 +281,7 @@ export function AdminDashboard({
     price: '',
     desc: '',
     badge: '',
+    imageUrl: '',
     available: true,
     hasSizes: false,
     sizesText: 'S:5, M:5, L:3',
@@ -311,6 +385,7 @@ export function AdminDashboard({
         stock,
         available: Boolean(product.available),
         notes: product.desc || null,
+        image_url: product.imageUrl || null,
         updated_at: new Date().toISOString(),
       },
       {onConflict: 'id'},
@@ -410,6 +485,57 @@ export function AdminDashboard({
     }
   }
 
+  async function handleStoreImageUpload(
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingStoreImage(true);
+    try {
+      const folder =
+        storeModalMode === 'edit' && currentStore
+          ? `stores/${currentStore.id}`
+          : 'stores';
+      const publicUrl = await uploadCompressedImage(file, folder);
+      setStoreForm((f) => ({...f, imageUrl: publicUrl}));
+      showNotice('success', 'تم ضغط صورة المتجر ورفعها بنجاح.');
+    } catch (err) {
+      showNotice(
+        'error',
+        err instanceof Error ? err.message : 'تعذر رفع صورة المتجر.',
+      );
+    } finally {
+      setUploadingStoreImage(false);
+      e.target.value = '';
+    }
+  }
+
+  async function handleProductImageUpload(
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) {
+    const file = e.target.files?.[0];
+    if (!file || !currentStore) return;
+
+    setUploadingProductImage(true);
+    try {
+      const publicUrl = await uploadCompressedImage(
+        file,
+        `products/${currentStore.id}`,
+      );
+      setProductForm((f) => ({...f, imageUrl: publicUrl}));
+      showNotice('success', 'تم ضغط صورة المنتج ورفعها بنجاح.');
+    } catch (err) {
+      showNotice(
+        'error',
+        err instanceof Error ? err.message : 'تعذر رفع صورة المنتج.',
+      );
+    } finally {
+      setUploadingProductImage(false);
+      e.target.value = '';
+    }
+  }
+
   function openAddStoreModal() {
     setStoreForm({
       name: '',
@@ -419,6 +545,7 @@ export function AdminDashboard({
       description: '',
       theme: 'indigo',
       imageKey: 'concept',
+      imageUrl: '',
       initialCategoryName: 'المنتجات الرئيسية',
       active: true,
     });
@@ -434,6 +561,7 @@ export function AdminDashboard({
       description: store.description || '',
       theme: store.theme,
       imageKey: store.imageKey,
+      imageUrl: store.imageUrl || '',
       initialCategoryName: '',
       active: store.active,
     });
@@ -446,6 +574,8 @@ export function AdminDashboard({
       showNotice('error', 'يرجى إدخال اسم المتجر ورقم واتساب.');
       return;
     }
+
+    const cleanImageUrl = storeForm.imageUrl.trim() || undefined;
 
     try {
       if (storeModalMode === 'add') {
@@ -471,6 +601,7 @@ export function AdminDashboard({
           description: storeForm.description.trim(),
           theme: storeForm.theme,
           imageKey: storeForm.imageKey,
+          imageUrl: cleanImageUrl,
           active: storeForm.active,
           categories: initialCatName
             ? {
@@ -510,6 +641,7 @@ export function AdminDashboard({
           description: storeForm.description.trim(),
           theme: storeForm.theme,
           imageKey: storeForm.imageKey,
+          imageUrl: cleanImageUrl,
           active: storeForm.active,
         };
 
@@ -653,6 +785,7 @@ export function AdminDashboard({
       price: '',
       desc: '',
       badge: '',
+      imageUrl: '',
       available: true,
       hasSizes: false,
       sizesText: 'S:5, M:5, L:3',
@@ -673,6 +806,7 @@ export function AdminDashboard({
       price: String(product.price),
       desc: product.desc || '',
       badge: product.badge || '',
+      imageUrl: product.imageUrl || '',
       available: product.available,
       hasSizes: product.hasSizes,
       sizesText: sizesStr,
@@ -715,6 +849,7 @@ export function AdminDashboard({
     const sizesObj = productForm.hasSizes
       ? parseSizes(productForm.sizesText)
       : undefined;
+    const cleanImageUrl = productForm.imageUrl.trim() || undefined;
 
     try {
       let nextProducts: Product[];
@@ -728,6 +863,7 @@ export function AdminDashboard({
           price: priceNum,
           desc: productForm.desc.trim(),
           badge: productForm.badge.trim(),
+          imageUrl: cleanImageUrl,
           available: productForm.available,
           hasSizes: productForm.hasSizes,
           sizes: sizesObj,
@@ -745,6 +881,7 @@ export function AdminDashboard({
           price: priceNum,
           desc: productForm.desc.trim(),
           badge: productForm.badge.trim(),
+          imageUrl: cleanImageUrl,
           available: productForm.available,
           hasSizes: productForm.hasSizes,
           sizes: sizesObj,
@@ -925,7 +1062,7 @@ export function AdminDashboard({
               لوحة إدارة {mall.mallName}
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              إضافة متاجر جديدة، إدارة الأقسام والمنتجات، ومزامنة المخزون مع Supabase
+              إضافة متاجر جديدة، إدارة الأقسام والمنتجات والصور، ومزامنة المخزون مع Supabase
             </p>
           </div>
 
@@ -1052,26 +1189,35 @@ export function AdminDashboard({
                 {/* Store Summary Card */}
                 <div className="rounded-2xl border border-slate-200 bg-white p-6">
                   <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                        <span>المعرّف: {currentStore.id}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="tabular-nums">
-                          واتساب: {currentStore.phone}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>اللون: {currentTheme.label}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          {currentStore.active ? 'ظاهر في المول' : 'مخفي'}
-                        </span>
+                    <div className="flex items-start gap-4">
+                      {currentStore.imageUrl && (
+                        <img
+                          src={currentStore.imageUrl}
+                          alt={currentStore.name}
+                          className="h-16 w-16 shrink-0 rounded-xl border border-slate-200 object-cover"
+                        />
+                      )}
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                          <span>المعرّف: {currentStore.id}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="tabular-nums">
+                            واتساب: {currentStore.phone}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>اللون: {currentTheme.label}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            {currentStore.active ? 'ظاهر في المول' : 'مخفي'}
+                          </span>
+                        </div>
+                        <h2 className="mt-2 font-display text-xl font-bold text-slate-900">
+                          {currentStore.emoji} {currentStore.name}
+                        </h2>
+                        <p className="mt-1 text-sm text-slate-600">
+                          {currentStore.tagline}
+                        </p>
                       </div>
-                      <h2 className="mt-2 font-display text-xl font-bold text-slate-900">
-                        {currentStore.emoji} {currentStore.name}
-                      </h2>
-                      <p className="mt-1 text-sm text-slate-600">
-                        {currentStore.tagline}
-                      </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
@@ -1291,14 +1437,25 @@ export function AdminDashboard({
                                         className="hover:bg-slate-50/60"
                                       >
                                         <td className="px-6 py-3.5">
-                                          <div className="font-semibold text-slate-900">
-                                            {product.name}
-                                          </div>
-                                          {product.desc && (
-                                            <div className="text-xs text-slate-500 line-clamp-1">
-                                              {product.desc}
+                                          <div className="flex items-center gap-3">
+                                            {product.imageUrl && (
+                                              <img
+                                                src={product.imageUrl}
+                                                alt={product.name}
+                                                className="h-10 w-10 shrink-0 rounded-lg border border-slate-200 object-cover"
+                                              />
+                                            )}
+                                            <div>
+                                              <div className="font-semibold text-slate-900">
+                                                {product.name}
+                                              </div>
+                                              {product.desc && (
+                                                <div className="text-xs text-slate-500 line-clamp-1">
+                                                  {product.desc}
+                                                </div>
+                                              )}
                                             </div>
-                                          )}
+                                          </div>
                                         </td>
                                         <td className="px-4 py-3.5 font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                                           {product.price} ج.م
@@ -1685,6 +1842,53 @@ export function AdminDashboard({
                 />
               </div>
 
+              {/* Optional Store Image Upload + URL */}
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <label className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+                  <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                  <span>صورة المتجر (اختياري - تُضغط تلقائياً)</span>
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={uploadingStoreImage}
+                  onChange={handleStoreImageUpload}
+                  className="block w-full text-xs text-slate-600 file:ml-3 file:rounded-lg file:border-0 file:bg-slate-900 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-slate-800"
+                />
+                {uploadingStoreImage && (
+                  <p className="text-xs text-slate-500">
+                    جاري ضغط ورفع صورة المتجر...
+                  </p>
+                )}
+                <input
+                  type="url"
+                  value={storeForm.imageUrl}
+                  onChange={(e) =>
+                    setStoreForm((f) => ({...f, imageUrl: e.target.value}))
+                  }
+                  placeholder="أو الصق رابط صورة مباشر (اختياري)"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                />
+                {storeForm.imageUrl && (
+                  <div className="flex items-center gap-3 pt-1">
+                    <img
+                      src={storeForm.imageUrl}
+                      alt="معاينة صورة المتجر"
+                      className="h-16 w-16 rounded-lg border border-slate-200 object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStoreForm((f) => ({...f, imageUrl: ''}))
+                      }
+                      className="text-xs font-semibold text-rose-700 underline cursor-pointer"
+                    >
+                      إزالة الصورة
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <div>
                 <span className="block text-sm font-semibold text-slate-800 mb-2">
                   لون هوية المتجر
@@ -1726,7 +1930,7 @@ export function AdminDashboard({
                   htmlFor="storeImagePreset"
                   className="block text-sm font-semibold text-slate-800"
                 >
-                  تصميم الواجهة التصويرية
+                  تصميم الواجهة الافتراضي (في حال عدم رفع صورة)
                 </label>
                 <select
                   id="storeImagePreset"
@@ -1779,8 +1983,8 @@ export function AdminDashboard({
                 </button>
                 <button
                   type="submit"
-                  disabled={syncing}
-                  className="rounded-lg bg-slate-900 px-6 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 cursor-pointer"
+                  disabled={syncing || uploadingStoreImage}
+                  className="rounded-lg bg-slate-900 px-6 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
                 >
                   {storeModalMode === 'add' ? 'إنشاء المتجر' : 'حفظ التعديلات'}
                 </button>
@@ -1897,6 +2101,53 @@ export function AdminDashboard({
                 />
               </div>
 
+              {/* Optional Product Image Upload + URL */}
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <label className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+                  <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                  <span>صورة المنتج (اختياري - تُضغط تلقائياً)</span>
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={uploadingProductImage}
+                  onChange={handleProductImageUpload}
+                  className="block w-full text-xs text-slate-600 file:ml-3 file:rounded-lg file:border-0 file:bg-slate-900 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-slate-800"
+                />
+                {uploadingProductImage && (
+                  <p className="text-xs text-slate-500">
+                    جاري ضغط ورفع صورة المنتج...
+                  </p>
+                )}
+                <input
+                  type="url"
+                  value={productForm.imageUrl}
+                  onChange={(e) =>
+                    setProductForm((f) => ({...f, imageUrl: e.target.value}))
+                  }
+                  placeholder="أو الصق رابط صورة مباشر (اختياري)"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                />
+                {productForm.imageUrl && (
+                  <div className="flex items-center gap-3 pt-1">
+                    <img
+                      src={productForm.imageUrl}
+                      alt="معاينة صورة المنتج"
+                      className="h-16 w-16 rounded-lg border border-slate-200 object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setProductForm((f) => ({...f, imageUrl: ''}))
+                      }
+                      className="text-xs font-semibold text-rose-700 underline cursor-pointer"
+                    >
+                      إزالة الصورة
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label
@@ -1978,8 +2229,8 @@ export function AdminDashboard({
                 </button>
                 <button
                   type="submit"
-                  disabled={syncing}
-                  className="rounded-lg bg-slate-900 px-6 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 cursor-pointer"
+                  disabled={syncing || uploadingProductImage}
+                  className="rounded-lg bg-slate-900 px-6 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
                 >
                   حفظ المنتج
                 </button>
